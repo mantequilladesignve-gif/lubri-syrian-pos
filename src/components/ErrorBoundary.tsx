@@ -58,7 +58,7 @@ export class ErrorBoundary extends React.Component<
                 Error de conexión o permisos
               </h2>
               <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
-                El sistema encontró un inconveniente al comunicarse con la base de datos en la nube. Puedes recargar o continuar sin conexión usando el Modo Gratuito Local.
+                El sistema encontró un inconveniente al comunicarse con la base de datos en la nube. Puedes recargar o continuar en Modo Mostrador Local.
               </p>
               <div className="mt-4 p-3 rounded-lg bg-slate-50 border border-slate-200 font-mono text-xs text-slate-700 break-words">
                 {friendlyDetail}
@@ -81,7 +81,7 @@ export class ErrorBoundary extends React.Component<
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FACC15] text-slate-900 text-sm font-bold hover:bg-yellow-300 transition-colors cursor-pointer"
                 >
                   <Database className="w-4 h-4" />
-                  Usar Modo Gratuito Local
+                  Modo Mostrador Local
                 </button>
               </div>
             </div>

@@ -79,7 +79,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         hour: '2-digit',
         minute: '2-digit',
       })
-    : 'Manual';
+    : 'Hoy';
 
   const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,12 +175,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             <button
               type="button"
               onClick={() => setRateOpen(!rateOpen)}
-              className={`flex items-center gap-2.5 px-3 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
-                rateConfig.mode === 'manual'
-                  ? 'bg-amber-50 border-amber-300 hover:bg-amber-100/70'
-                  : 'bg-sky-50/70 border-[#38BDF8] hover:bg-sky-100/60'
-              }`}
-              title="Configurar tasa BCV / Manual"
+              className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg border bg-sky-50/70 border-[#38BDF8] hover:bg-sky-100/60 text-left transition-colors cursor-pointer"
+              title="Editar tasa del día"
             >
               <div className="leading-tight">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
@@ -207,35 +203,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                     disabled={rateRefreshing}
                     onClick={() => onRefreshAutoRate()}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    title="Intentar consulta BCV en línea"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${rateRefreshing ? 'animate-spin' : ''}`} />
-                    <span>BCV Web</span>
-                  </button>
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-                  <button
-                    type="button"
-                    disabled={savingMode}
-                    onClick={handleActivateAuto}
-                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                      rateConfig.mode === 'auto'
-                        ? 'bg-white text-[#1E3A8A] shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Automática (BCV)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setManualInput(String(rateConfig.currentRate))}
-                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                      rateConfig.mode === 'manual'
-                        ? 'bg-[#FACC15] text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Manual (Sin API)
+                    <span>BCV</span>
                   </button>
                 </div>
 
@@ -249,7 +220,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <form onSubmit={handleSaveManual} className="mt-3 space-y-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Fijar tasa manual (Bs. por $1 USD)
+                      Tasa Manual (Bs. por $1 USD)
                     </label>
                     <div className="flex items-center gap-2">
                       <input
@@ -272,12 +243,23 @@ export const TopBar: React.FC<TopBarProps> = ({
                       </button>
                     </div>
                   </div>
-                  {rateConfig.lastAutoRate > 0 && (
-                    <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                      Última tasa BCV guardada: {formatBs(rateConfig.lastAutoRate)}
-                    </p>
-                  )}
                 </form>
+
+                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <span className="text-slate-500">
+                    Modo activo: <strong className="text-slate-700">{rateConfig.mode === 'manual' ? 'Manual' : 'Automático'}</strong>
+                  </span>
+                  {rateConfig.mode === 'manual' && (
+                    <button
+                      type="button"
+                      disabled={savingMode}
+                      onClick={handleActivateAuto}
+                      className="text-xs font-semibold text-[#1E3A8A] hover:underline cursor-pointer"
+                    >
+                      Cambiar a BCV Web
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -287,7 +269,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={onExportLocalBackup}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              title="Descargar respaldo de tu base de datos gratuita local"
+              title="Descargar respaldo de inventario y ventas"
             >
               <Download className="w-4 h-4 text-[#1E3A8A]" />
               <span className="hidden sm:inline">Respaldo</span>

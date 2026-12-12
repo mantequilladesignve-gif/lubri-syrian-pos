@@ -63,7 +63,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         setErrorMsg('Se cerró la ventana de inicio de sesión.');
       } else {
         setErrorMsg(
-          'No se pudo iniciar sesión con Google. Puedes usar el Modo Gratuito Local abajo sin conexión ni APIs.'
+          'No se pudo iniciar sesión con Google. Puedes usar el Modo Mostrador Local en este equipo.'
         );
       }
     } finally {
@@ -94,7 +94,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       const code = (err as { code?: string }).code || '';
       if (code === 'auth/operation-not-allowed') {
         setErrorMsg(
-          'El acceso con correo aún no está activado en Firebase Console. Usa Google o entra en Modo Gratuito Local.'
+          'El acceso con correo aún no está activado en Firebase Console. Usa Google o accede en Modo Mostrador Local.'
         );
       } else if (
         code === 'auth/invalid-credential' ||
@@ -107,7 +107,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       } else if (code === 'auth/weak-password') {
         setErrorMsg('La contraseña debe tener al menos 6 caracteres.');
       } else {
-        setErrorMsg('Error al autenticar. También puedes entrar en Modo Gratuito Local.');
+        setErrorMsg('Error al autenticar. También puedes acceder en Modo Mostrador Local.');
       }
     } finally {
       setLoading(false);
@@ -191,7 +191,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             className="mt-4 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold transition-colors cursor-pointer"
           >
             <Database className="w-4 h-4" />
-            Entrar ahora en Modo Gratuito Local
+            Entrar en Modo Mostrador Local
           </button>
           <button
             type="button"
@@ -252,7 +252,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             className="mt-3 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-sm font-bold transition-colors cursor-pointer"
           >
             <Database className="w-4 h-4" />
-            Usar Modo Gratuito Local (este equipo)
+            Usar Modo Mostrador Local
           </button>
 
           <button
@@ -274,21 +274,21 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         {/* Brand Panel */}
         <div className="lg:col-span-5 bg-[#1E3A8A] text-white p-8 flex flex-col justify-between">
           <div>
-            <div className="inline-flex items-center gap-3 bg-white rounded-xl px-4 py-3">
-              <LubriSyrianBrand size="sm" />
+            <div className="inline-block bg-white rounded-xl px-3.5 py-2.5">
+              <LubriSyrianBrand size="md" showRif />
             </div>
             <h1 className="mt-8 text-2xl font-bold tracking-tight text-white">
               Punto de Venta e Inventario
             </h1>
             <p className="mt-3 text-sm text-sky-100 leading-relaxed">
-              Sistema gratuito y ágil para moto partes y lubricantes. Elige sincronización en la nube gratuita con Firebase o modo local 100% sin APIs externas.
+              Sistema comercial ágil para moto partes y lubricantes. Controla existencias, facturación en divisas o bolívares y arqueo diario en tiempo real.
             </p>
           </div>
 
           <div className="mt-8 pt-6 border-t border-blue-800 space-y-2 text-xs text-sky-200">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#FACC15] shrink-0" />
-              <span>Sin suscripciones ni APIs de pago requeridas</span>
+              <span>Gestión integral de caja, stock y comprobantes</span>
             </div>
             <div className="font-mono text-[11px] text-sky-300">
               LUBRI SYRIAN · RIF: J-29768741-6
@@ -299,21 +299,21 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         {/* Auth Panel */}
         <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Elegir Modo de Acceso</h2>
+            <h2 className="text-xl font-bold text-slate-900">Iniciar Operaciones</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Inicia con tu base de datos gratuita local o sincronizada en Firebase
+              Selecciona el modo de trabajo para acceder a la caja registradora
             </p>
           </div>
 
-          {/* 100% Free Local Mode Callout */}
+          {/* Local Counter Mode Callout */}
           <div className="mt-5 p-4 rounded-xl bg-amber-50/70 border border-amber-200">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Modo Gratuito Local (Sin APIs externas)
+                  Modo Mostrador Local
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Funciona al instante con base de datos gratuita en este navegador y respaldo exportable.
+                  Acceso inmediato con base de datos local en este equipo y respaldo exportable.
                 </p>
               </div>
               <button
@@ -322,14 +322,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Database className="w-4 h-4" />
-                Entrar Gratis Ahora
+                Abrir Mostrador
               </button>
             </div>
           </div>
 
           <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
             <div className="h-px flex-1 bg-slate-200" />
-            <span>o sincronizar en la nube gratuita (Firebase)</span>
+            <span>o sincronizar en la nube (Firebase)</span>
             <div className="h-px flex-1 bg-slate-200" />
           </div>
 

@@ -217,7 +217,7 @@ function MainApp() {
     return unsubscribe;
   }, [storageMode, authReady, user, isFirebaseAuthorized, isAdmin]);
 
-  // 6. Real-time ExchangeRateConfig Listener (Firebase mode, silent fallback without forcing external API errors)
+  // 6. Real-time ExchangeRateConfig Listener (Firebase mode, defaults to manual rate)
   useEffect(() => {
     if (storageMode !== 'firebase' || !authReady || !user || !isFirebaseAuthorized) return;
     const configRef = doc(db, 'exchangeRateConfig', 'bcv');
@@ -228,57 +228,15 @@ function MainApp() {
         if (snap.exists()) {
           const data = snap.data() as ExchangeRateConfig;
           setRateConfig(data);
-
-          if (!didAutoSyncRateRef.current && data.mode === 'auto') {
-            didAutoSyncRateRef.current = true;
-            const ageMs = data.lastUpdatedAt
-              ? Date.now() - data.lastUpdatedAt.toMillis()
-              : Infinity;
-            if (ageMs > 1000 * 60 * 30) {
-              void (async () => {
-                setRateRefreshing(true);
-                try {
-                  const fetched = await fetchOfficialBcvRate();
-                  await setDoc(configRef, {
-                    currentRate: fetched.rate,
-                    mode: 'auto',
-                    lastAutoRate: fetched.rate,
-                    lastUpdatedAt: serverTimestamp(),
-                    updatedBy: user.uid,
-                  });
-                } catch {
-                  // Silent fallback: keep existing saved rate without throwing API errors on boot
-                } finally {
-                  setRateRefreshing(false);
-                }
-              })();
-            }
-          }
         } else if (!didAutoSyncRateRef.current) {
           didAutoSyncRateRef.current = true;
-          void (async () => {
-            setRateRefreshing(true);
-            try {
-              const fetched = await fetchOfficialBcvRate();
-              await setDoc(configRef, {
-                currentRate: fetched.rate,
-                mode: 'auto',
-                lastAutoRate: fetched.rate,
-                lastUpdatedAt: serverTimestamp(),
-                updatedBy: user.uid,
-              });
-            } catch {
-              await setDoc(configRef, {
-                currentRate: 50,
-                mode: 'manual',
-                lastAutoRate: 0,
-                lastUpdatedAt: serverTimestamp(),
-                updatedBy: user.uid,
-              });
-            } finally {
-              setRateRefreshing(false);
-            }
-          })();
+          void setDoc(configRef, {
+            currentRate: 50,
+            mode: 'manual',
+            lastAutoRate: 0,
+            lastUpdatedAt: serverTimestamp(),
+            updatedBy: user.uid,
+          });
         }
       },
       (err) => handleFirestoreError(err, OperationType.GET, 'exchangeRateConfig/bcv')

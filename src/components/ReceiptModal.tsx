@@ -2,7 +2,7 @@ import React from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import type { Sale } from '../types';
 import { formatBs, formatUsd } from '../types';
-import { LubriSyrianMark } from './LubriSyrianLogo';
+import { LubriSyrianBrand } from './LubriSyrianLogo';
 
 interface ReceiptModalProps {
   sale: Sale | null;
@@ -82,7 +82,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
       <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
-        {/* Modal Header */}
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between no-print">
           <h3 className="text-sm font-bold text-slate-900">Comprobante de Venta</h3>
           <button
@@ -95,15 +94,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
           </button>
         </div>
 
-        {/* Printable Receipt Body */}
         <div id="printable-receipt" className="p-6 bg-white text-slate-900">
           <div className="flex flex-col items-center text-center pb-4 border-b border-dashed border-slate-300">
-            <LubriSyrianMark className="w-12 h-12" />
-            <h2 className="mt-2 text-lg font-extrabold tracking-tight text-[#1E3A8A]">
-              LUBRI SYRIAN
-            </h2>
-            <p className="font-mono text-xs text-slate-600">RIF: J-29768741-6</p>
-            <p className="text-xs text-slate-500 mt-0.5">Moto Partes y Lubricantes</p>
+            <LubriSyrianBrand size="md" showRif />
+            <p className="text-xs text-slate-500 mt-1.5">Moto Partes y Lubricantes</p>
             {sale.status === 'voided' && (
               <div className="mt-2 px-3 py-1 rounded bg-red-100 text-red-800 font-bold text-xs uppercase tracking-wider">
                 Venta Anulada
@@ -134,7 +128,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
             </div>
           </div>
 
-          {/* Line items */}
           <div className="py-3 border-b border-dashed border-slate-300">
             <div className="grid grid-cols-12 text-[11px] font-semibold text-slate-500 pb-1.5">
               <span className="col-span-2">Cant</span>
@@ -163,7 +156,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
             </div>
           </div>
 
-          {/* Totals */}
           <div className="py-3 border-b border-dashed border-slate-300 space-y-1.5">
             <div className="flex justify-between items-baseline">
               <span className="text-sm font-bold text-slate-800">TOTAL USD</span>
@@ -179,7 +171,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
             </div>
           </div>
 
-          {/* Payment Details */}
           <div className="pt-3 text-xs space-y-1">
             <div className="flex justify-between">
               <span className="text-slate-500">Forma de pago:</span>
@@ -234,7 +225,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
           </p>
         </div>
 
-        {/* Footer Actions */}
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center gap-2.5 no-print">
           <button
             type="button"
