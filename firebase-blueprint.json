@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Motorcycle parts and lubricants inventory item for LUBRI SYRIAN.",
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_\\-./]+$",
+          "description": "Unique product SKU code"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Product name"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Aceites",
+            "Filtros",
+            "Frenos",
+            "Kit de Arrastre",
+            "Cauchos",
+            "Eléctrico",
+            "Otros"
+          ],
+          "description": "Product category"
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Manufacturer or brand"
+        },
+        "costUsd": {
+          "type": "number",
+          "description": "Unit cost in USD"
+        },
+        "priceUsd": {
+          "type": "number",
+          "description": "Selling price in USD"
+        },
+        "stock": {
+          "type": "integer",
+          "description": "Available units in stock"
+        },
+        "minStock": {
+          "type": "integer",
+          "description": "Minimum stock threshold for low-stock alert"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "sku",
+        "name",
+        "category",
+        "brand",
+        "costUsd",
+        "priceUsd",
+        "stock",
+        "minStock",
+        "updatedAt"
+      ]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Completed or voided point-of-sale transaction.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Human-readable receipt number"
+        },
+        "items": {
+          "type": "array",
+          "description": "Line items sold (1 to 100 items)"
+        },
+        "totalUsd": {
+          "type": "number",
+          "description": "Total amount in USD"
+        },
+        "bcvRateUsed": {
+          "type": "number",
+          "description": "BCV exchange rate applied at checkout"
+        },
+        "rateSource": {
+          "type": "string",
+          "enum": ["auto_bcv", "manual"],
+          "description": "Whether the rate came from auto BCV or manual override"
+        },
+        "totalBs": {
+          "type": "number",
+          "description": "Total amount in Bolivares (Bs.)"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": [
+            "Pago Móvil",
+            "Punto de Venta",
+            "Efectivo Bs.",
+            "Efectivo USD",
+            "Mixto"
+          ],
+          "description": "Primary payment method"
+        },
+        "cashReceived": {
+          "type": "number",
+          "description": "Cash received in primary currency (or USD equivalent for Mixto)"
+        },
+        "changeAmount": {
+          "type": "number",
+          "description": "Change returned to customer"
+        },
+        "usdPaid": {
+          "type": "number",
+          "description": "Portion paid in USD (especially for Mixto)"
+        },
+        "bsPaid": {
+          "type": "number",
+          "description": "Portion paid in Bs. (especially for Mixto)"
+        },
+        "paymentReference": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional Pago Móvil or POS reference"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "voided"],
+          "description": "Sale lifecycle status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of sale creation"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the authenticated user who recorded the sale"
+        },
+        "cashierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the cashier"
+        },
+        "voidedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when voided"
+        },
+        "voidedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who voided the sale"
+        },
+        "voidReason": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Reason for voiding the sale"
+        }
+      },
+      "required": [
+        "receiptNumber",
+        "items",
+        "totalUsd",
+        "bcvRateUsed",
+        "rateSource",
+        "totalBs",
+        "paymentMethod",
+        "cashReceived",
+        "changeAmount",
+        "status",
+        "createdAt",
+        "userId",
+        "cashierName"
+      ]
+    },
+    "ExchangeRateConfig": {
+      "title": "ExchangeRateConfig",
+      "description": "Active BCV / Manual exchange rate configuration synchronized in real time.",
+      "type": "object",
+      "properties": {
+        "currentRate": {
+          "type": "number",
+          "description": "Active exchange rate in Bs. per 1 USD"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["auto", "manual"],
+          "description": "Active rate mode"
+        },
+        "lastAutoRate": {
+          "type": "number",
+          "description": "Last fetched BCV official rate"
+        },
+        "lastUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last rate update"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of user who updated the configuration"
+        }
+      },
+      "required": [
+        "currentRate",
+        "mode",
+        "lastAutoRate",
+        "lastUpdatedAt",
+        "updatedBy"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized LUBRI SYRIAN staff member with role-based permissions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Staff display name"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified email address"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "cashier"],
+          "description": "Staff role"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when staff member was added"
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Pending access request submitted by a signed-in user for owner approval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Requester UID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Requester name"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Requester email"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Request timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "email", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Store product catalog and real-time stock counts."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "POS sale transactions with BCV rate snapshot and voiding support."
+    },
+    "/exchangeRateConfig/{configId}": {
+      "schema": { "$ref": "#/entities/ExchangeRateConfig" },
+      "description": "Global BCV/manual exchange rate configuration document (id: bcv)."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Authorized staff members (admins and cashiers)."
+    },
+    "/accessRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Access requests from authenticated users awaiting store owner approval."
+    }
+  }
+}

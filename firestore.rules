@@ -1,0 +1,241 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Global Primitives & RBAC Helpers ──────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'mantequilladesignve@gmail.com';
+    }
+
+    function isStaffAdmin() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isStoreAdmin() {
+      return isBootstrappedAdmin() || isStaffAdmin();
+    }
+
+    function isStoreMember() {
+      return isBootstrappedAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)));
+    }
+
+    // ── Validation Blueprints ─────────────────────────────────────────────────
+    function isValidCategory(cat) {
+      return cat in ['Aceites', 'Filtros', 'Frenos', 'Kit de Arrastre', 'Cauchos', 'Eléctrico', 'Otros'];
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sku', 'name', 'category', 'brand', 'costUsd', 'priceUsd', 'stock', 'minStock', 'updatedAt'])
+        && data.keys().hasOnly(['sku', 'name', 'category', 'brand', 'costUsd', 'priceUsd', 'stock', 'minStock', 'updatedAt'])
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64 && data.sku.matches('^[A-Za-z0-9_\\-./]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category is string && isValidCategory(data.category)
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80
+        && data.costUsd is number && data.costUsd >= 0 && data.costUsd <= 1000000
+        && data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 1000000
+        && data.stock is int && data.stock >= 0 && data.stock <= 1000000
+        && data.minStock is int && data.minStock >= 0 && data.minStock <= 1000000
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSaleBase(data) {
+      return data.keys().hasAll([
+          'receiptNumber', 'items', 'totalUsd', 'bcvRateUsed', 'rateSource',
+          'totalBs', 'paymentMethod', 'cashReceived', 'changeAmount',
+          'status', 'createdAt', 'userId', 'cashierName'
+        ])
+        && data.keys().hasOnly([
+          'receiptNumber', 'items', 'totalUsd', 'bcvRateUsed', 'rateSource',
+          'totalBs', 'paymentMethod', 'cashReceived', 'changeAmount',
+          'usdPaid', 'bsPaid', 'paymentReference',
+          'status', 'createdAt', 'userId', 'cashierName',
+          'voidedAt', 'voidedBy', 'voidReason'
+        ])
+        && data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 32
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100
+        && data.items[0] is map
+        && data.items[0].keys().hasAll(['productId', 'sku', 'productName', 'quantity', 'unitPriceUsd', 'subtotalUsd'])
+        && data.items[0].keys().hasOnly(['productId', 'sku', 'productName', 'quantity', 'unitPriceUsd', 'subtotalUsd'])
+        && data.items[0].productId is string && data.items[0].productId.size() >= 1 && data.items[0].productId.size() <= 128
+        && data.items[0].sku is string && data.items[0].sku.size() >= 1 && data.items[0].sku.size() <= 64
+        && data.items[0].productName is string && data.items[0].productName.size() >= 1 && data.items[0].productName.size() <= 160
+        && data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 10000
+        && data.items[0].unitPriceUsd is number && data.items[0].unitPriceUsd >= 0
+        && data.items[0].subtotalUsd is number && data.items[0].subtotalUsd >= 0
+        && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 10000000
+        && data.bcvRateUsed is number && data.bcvRateUsed > 0 && data.bcvRateUsed <= 100000000
+        && data.rateSource in ['auto_bcv', 'manual']
+        && data.totalBs is number && data.totalBs >= 0 && data.totalBs <= 1000000000000
+        && data.paymentMethod in ['Pago Móvil', 'Punto de Venta', 'Efectivo Bs.', 'Efectivo USD', 'Mixto']
+        && data.cashReceived is number && data.cashReceived >= 0 && data.cashReceived <= 1000000000000
+        && data.changeAmount is number && data.changeAmount >= 0 && data.changeAmount <= 1000000000000
+        && (!('usdPaid' in data) || (data.usdPaid is number && data.usdPaid >= 0))
+        && (!('bsPaid' in data) || (data.bsPaid is number && data.bsPaid >= 0))
+        && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 64))
+        && data.status in ['completed', 'voided']
+        && data.createdAt is timestamp
+        && data.userId is string && isValidId(data.userId)
+        && data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 100;
+    }
+
+    function isValidSaleCreate(data) {
+      return isValidSaleBase(data)
+        && data.status == 'completed'
+        && data.createdAt == request.time
+        && data.userId == request.auth.uid
+        && !('voidedAt' in data)
+        && !('voidedBy' in data)
+        && !('voidReason' in data);
+    }
+
+    function isValidSaleVoid(data) {
+      return isValidSaleBase(data)
+        && data.status == 'voided'
+        && data.voidedAt is timestamp && data.voidedAt == request.time
+        && data.voidedBy is string && data.voidedBy == request.auth.uid
+        && (!('voidReason' in data) || (data.voidReason is string && data.voidReason.size() <= 200));
+    }
+
+    function isValidExchangeRateConfig(data) {
+      return data.keys().hasAll(['currentRate', 'mode', 'lastAutoRate', 'lastUpdatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['currentRate', 'mode', 'lastAutoRate', 'lastUpdatedAt', 'updatedBy'])
+        && data.currentRate is number && data.currentRate > 0 && data.currentRate <= 100000000
+        && data.mode in ['auto', 'manual']
+        && data.lastAutoRate is number && data.lastAutoRate >= 0 && data.lastAutoRate <= 100000000
+        && data.lastUpdatedAt is timestamp && data.lastUpdatedAt == request.time
+        && data.updatedBy is string && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['admin', 'cashier']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'status', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'status', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
+    // ── Collection Rules ──────────────────────────────────────────────────────
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isStoreMember();
+      allow list: if isStoreMember();
+      allow create: if isValidId(productId) && isStoreMember() && isValidProduct(incoming());
+      allow update: if isValidId(productId) && isStoreMember() && isValidProduct(incoming()) && (
+        // Action 1: Stock adjustment (POS sale, void return, or quick +stock restock)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])) ||
+        // Action 2: Full product edit by store admin
+        (isStoreAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'brand', 'costUsd', 'priceUsd', 'stock', 'minStock', 'updatedAt']))
+      );
+      allow delete: if isValidId(productId) && isStoreAdmin();
+    }
+
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && (isStoreAdmin() || (isStoreMember() && existing().userId == request.auth.uid));
+      allow list: if isStoreAdmin() || (isStoreMember() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(saleId) && isStoreMember() && isValidSaleCreate(incoming());
+      allow update: if isValidId(saleId)
+        && isStoreAdmin()
+        && isValidSaleVoid(incoming())
+        && existing().status == 'completed'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'voidedAt', 'voidedBy', 'voidReason'])
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().totalUsd == existing().totalUsd
+        && incoming().totalBs == existing().totalBs
+        && incoming().items == existing().items;
+      allow delete: if false;
+    }
+
+    match /exchangeRateConfig/{configId} {
+      allow get: if isValidId(configId) && isStoreMember();
+      allow list: if isStoreMember();
+      allow create, update: if isValidId(configId)
+        && configId == 'bcv'
+        && isStoreMember()
+        && isValidExchangeRateConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && (isOwner(staffId) || isStoreAdmin());
+      allow list: if isStoreAdmin();
+      allow create: if isValidId(staffId)
+        && isStoreAdmin()
+        && isValidStaffMember(incoming())
+        && incoming().uid == staffId
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(staffId)
+        && isStoreAdmin()
+        && isValidStaffMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
+      allow delete: if isValidId(staffId) && isStoreAdmin();
+    }
+
+    match /accessRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(requestId) || isStoreAdmin());
+      allow list: if isStoreAdmin();
+      allow create: if isValidId(requestId)
+        && isVerifiedOwner(requestId)
+        && isValidAccessRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(requestId)
+        && isStoreAdmin()
+        && isValidAccessRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(requestId) && (isOwner(requestId) || isStoreAdmin());
+    }
+  }
+}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LUBRI SYRIAN POS — Punto de Venta e Inventario</title>
+    <meta
+      name="description"
+      content="Sistema Punto de Venta (POS), inventario en tiempo real y cálculo automático con tasa BCV para LUBRI SYRIAN (RIF: J-29768741-6)."
+    />
+    <meta property="og:title" content="LUBRI SYRIAN POS — Punto de Venta e Inventario" />
+    <meta
+      property="og:description"
+      content="Sistema Punto de Venta (POS), inventario en tiempo real y cálculo automático con tasa BCV para LUBRI SYRIAN (RIF: J-29768741-6)."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      window.addEventListener(
+        'error',
+        function (event) {
+          if (event && typeof event.filename === 'string' && event.filename.indexOf('chrome-extension://') === 0) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        },
+        true
+      );
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
