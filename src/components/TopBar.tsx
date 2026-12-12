@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  Clock,
   Download,
   LogOut,
-  RefreshCw,
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
@@ -19,13 +19,10 @@ interface TopBarProps {
   onTabChange: (tab: ActiveTab) => void;
   storageMode: StorageBackendMode;
   rateConfig: ExchangeRateConfig;
-  rateRefreshing: boolean;
   rateError: string | null;
-  onRefreshAutoRate: () => Promise<void>;
   onSwitchRateMode: (mode: RateMode, manualRate?: number) => Promise<void>;
   lowStockCount: number;
   isAdmin: boolean;
-  pendingRequestsCount: number;
   onOpenStaffModal: () => void;
   onExportLocalBackup?: () => void;
   userName: string;
@@ -37,13 +34,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   onTabChange,
   storageMode,
   rateConfig,
-  rateRefreshing,
   rateError,
-  onRefreshAutoRate,
   onSwitchRateMode,
   lowStockCount,
   isAdmin,
-  pendingRequestsCount,
   onOpenStaffModal,
   onExportLocalBackup,
   userName,
@@ -55,7 +49,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   );
   const [savingMode, setSavingMode] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  // Live system clock updating every second
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     setManualInput(rateConfig.currentRate > 0 ? String(rateConfig.currentRate) : '');
@@ -71,6 +74,17 @@ export const TopBar: React.FC<TopBarProps> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [rateOpen]);
+
+  const systemDateStr = now.toLocaleDateString('es-VE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const systemTimeStr = now.toLocaleTimeString('es-VE', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 
   const lastUpdatedText = rateConfig.lastUpdatedAt
     ? rateConfig.lastUpdatedAt.toDate().toLocaleString('es-VE', {
@@ -95,19 +109,6 @@ export const TopBar: React.FC<TopBarProps> = ({
       setRateOpen(false);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'No se pudo guardar la tasa manual.');
-    } finally {
-      setSavingMode(false);
-    }
-  };
-
-  const handleActivateAuto = async () => {
-    setLocalError(null);
-    setSavingMode(true);
-    try {
-      await onSwitchRateMode('auto');
-      setRateOpen(false);
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'No se pudo consultar la tasa BCV.');
     } finally {
       setSavingMode(false);
     }
@@ -171,16 +172,31 @@ export const TopBar: React.FC<TopBarProps> = ({
         </nav>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          {/* System Date & Time */}
+          <div
+            className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700"
+            title="Hora del sistema"
+          >
+            <Clock className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" />
+            <div className="leading-tight font-mono tabular-nums">
+              <div className="text-[10px] text-slate-500 whitespace-nowrap">{systemDateStr}</div>
+              <div className="text-xs font-bold text-slate-900 whitespace-nowrap">
+                {systemTimeStr}
+              </div>
+            </div>
+          </div>
+
+          {/* Manual Exchange Rate Control */}
           <div className="relative" ref={popoverRef}>
             <button
               type="button"
               onClick={() => setRateOpen(!rateOpen)}
               className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg border bg-sky-50/70 border-[#38BDF8] hover:bg-sky-100/60 text-left transition-colors cursor-pointer"
-              title="Editar tasa del día"
+              title="Editar tasa manual del día"
             >
               <div className="leading-tight">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
-                  <span>{rateConfig.mode === 'auto' ? 'Tasa BCV' : 'Tasa Manual'}</span>
+                  <span>Tasa Manual</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono">{lastUpdatedText}</span>
                 </div>
@@ -193,21 +209,9 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             {rateOpen && (
               <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-4 z-50">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Tasa de Cambio del Día</h3>
-                    <p className="text-xs text-slate-500">Actualizado: {lastUpdatedText}</p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={rateRefreshing}
-                    onClick={() => onRefreshAutoRate()}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    title="Intentar consulta BCV en línea"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${rateRefreshing ? 'animate-spin' : ''}`} />
-                    <span>BCV</span>
-                  </button>
+                <div className="pb-3 border-b border-slate-100">
+                  <h3 className="text-sm font-bold text-slate-900">Tasa del Día (Manual)</h3>
+                  <p className="text-xs text-slate-500">Último ajuste: {lastUpdatedText}</p>
                 </div>
 
                 {(rateError || localError) && (
@@ -220,7 +224,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <form onSubmit={handleSaveManual} className="mt-3 space-y-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Tasa Manual (Bs. por $1 USD)
+                      Valor de la tasa (Bs. por $1 USD)
                     </label>
                     <div className="flex items-center gap-2">
                       <input
@@ -244,52 +248,31 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </div>
                   </div>
                 </form>
-
-                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-500">
-                    Modo activo: <strong className="text-slate-700">{rateConfig.mode === 'manual' ? 'Manual' : 'Automático'}</strong>
-                  </span>
-                  {rateConfig.mode === 'manual' && (
-                    <button
-                      type="button"
-                      disabled={savingMode}
-                      onClick={handleActivateAuto}
-                      className="text-xs font-semibold text-[#1E3A8A] hover:underline cursor-pointer"
-                    >
-                      Cambiar a BCV Web
-                    </button>
-                  )}
-                </div>
               </div>
             )}
           </div>
 
-          {storageMode === 'local' && onExportLocalBackup && (
+          {storageMode === 'local' && isAdmin && onExportLocalBackup && (
             <button
               type="button"
               onClick={onExportLocalBackup}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              title="Descargar respaldo de inventario y ventas"
+              title="Descargar respaldo del sistema"
             >
               <Download className="w-4 h-4 text-[#1E3A8A]" />
               <span className="hidden sm:inline">Respaldo</span>
             </button>
           )}
 
-          {storageMode === 'firebase' && isAdmin && (
+          {isAdmin && (
             <button
               type="button"
               onClick={onOpenStaffModal}
-              className="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              title="Gestionar personal autorizado"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              title="Registrar y administrar usuarios"
             >
               <Users className="w-4 h-4 text-[#1E3A8A]" />
-              <span className="hidden sm:inline">Equipo</span>
-              {pendingRequestsCount > 0 && (
-                <span className="font-mono tabular-nums text-[11px] font-bold px-1.5 py-0.2 rounded bg-[#FACC15] text-slate-900">
-                  {pendingRequestsCount}
-                </span>
-              )}
+              <span className="hidden sm:inline">Usuarios</span>
             </button>
           )}
 
@@ -297,49 +280,59 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={onSignOut}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            title={`Sesión: ${userName}`}
+            title={`${userName} · ${isAdmin ? 'Administrador' : 'Usuario'}`}
           >
             <LogOut className="w-4 h-4 text-slate-500" />
-            <span className="hidden lg:inline">
-              {storageMode === 'local' ? 'Cambiar Modo' : 'Salir'}
-            </span>
+            <span className="hidden lg:inline">Salir</span>
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation Row */}
-      <div className="md:hidden border-t border-slate-100 px-3 py-2 bg-slate-50 flex items-center gap-1.5 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => onTabChange('pos')}
-          className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
-            activeTab === 'pos' ? 'bg-[#1E3A8A] text-white' : 'bg-white text-slate-700 border border-slate-200'
-          }`}
-        >
-          Punto de Venta
-        </button>
-        <button
-          type="button"
-          onClick={() => onTabChange('inventory')}
-          className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
-            activeTab === 'inventory'
-              ? 'bg-[#1E3A8A] text-white'
-              : 'bg-white text-slate-700 border border-slate-200'
-          }`}
-        >
-          Inventario {lowStockCount > 0 ? `(${lowStockCount})` : ''}
-        </button>
-        <button
-          type="button"
-          onClick={() => onTabChange('sales')}
-          className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
-            activeTab === 'sales'
-              ? 'bg-[#1E3A8A] text-white'
-              : 'bg-white text-slate-700 border border-slate-200'
-          }`}
-        >
-          Resumen y Ventas
-        </button>
+      {/* Mobile Navigation & Clock Row */}
+      <div className="md:hidden border-t border-slate-100 px-3 py-2 bg-slate-50 space-y-2">
+        <div className="flex items-center justify-between text-[11px] text-slate-600 px-1">
+          <span className="font-semibold truncate">
+            {userName} · {isAdmin ? 'Administrador' : 'Usuario'}
+          </span>
+          <span className="font-mono tabular-nums">
+            {systemDateStr} · {systemTimeStr}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => onTabChange('pos')}
+            className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
+              activeTab === 'pos'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            Punto de Venta
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange('inventory')}
+            className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
+              activeTab === 'inventory'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            Inventario {lowStockCount > 0 ? `(${lowStockCount})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange('sales')}
+            className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
+              activeTab === 'sales'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            Resumen y Ventas
+          </button>
+        </div>
       </div>
     </header>
   );

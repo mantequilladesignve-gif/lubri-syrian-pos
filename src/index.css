@@ -27,19 +27,39 @@
     visibility: hidden !important;
   }
 
-  #printable-receipt,
-  #printable-receipt * {
+  /* Default print: Fiscal / 80mm Ticket */
+  body:not(.print-report-mode) #printable-receipt,
+  body:not(.print-report-mode) #printable-receipt * {
     visibility: visible !important;
   }
 
-  #printable-receipt {
+  body:not(.print-report-mode) #printable-receipt {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
     width: 100% !important;
     max-width: 80mm !important;
     margin: 0 auto !important;
-    padding: 8mm !important;
+    padding: 6mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* Report print: Full A4/Carta Printer */
+  body.print-report-mode #printable-report,
+  body.print-report-mode #printable-report * {
+    visibility: visible !important;
+  }
+
+  body.print-report-mode #printable-report {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 10mm !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;

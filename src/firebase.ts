@@ -1,12 +1,30 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { deleteApp, getApps, initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
+
+/**
+ * Secondary auth instance so an Administrator can register new users
+ * without replacing their own active session.
+ */
+export function getSecondaryAuth() {
+  const existing = getApps().find((a) => a.name === 'admin-user-provisioning');
+  const secApp = existing || initializeApp(firebaseConfig, 'admin-user-provisioning');
+  return {
+    auth: getAuth(secApp),
+    cleanup: async () => {
+      try {
+        await deleteApp(secApp);
+      } catch {
+        // ignore cleanup errors
+      }
+    },
+  };
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -56,7 +74,7 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  console.error('Database Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -65,7 +83,7 @@ export async function testConnection(): Promise<void> {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.error('Please check your database configuration.');
     }
   }
 }

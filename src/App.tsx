@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   addDoc,
@@ -26,27 +26,27 @@ import { SalesDashboard } from './components/SalesDashboard';
 import { StaffModal } from './components/StaffModal';
 import { TopBar, type ActiveTab } from './components/TopBar';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import { fetchOfficialBcvRate } from './services/bcvService';
 import {
   exportLocalBackupJson,
-  getSavedLocalMode,
+  getSavedLocalSessionUser,
   loadLocalProducts,
   loadLocalRateConfig,
   loadLocalSales,
+  loadLocalUsers,
+  localBulkImportProducts,
   localCompleteSale,
   localCreateProduct,
   localDeleteProduct,
   localQuickRestock,
-  localSeedProducts,
   localUpdateProduct,
   localVoidSale,
   saveLocalRateConfig,
   setSavedLocalMode,
+  setSavedLocalSessionUid,
 } from './services/localStore';
-import { SAMPLE_MOTO_PRODUCTS } from './services/seedData';
 import type {
-  AccessRequest,
   ExchangeRateConfig,
+  LocalUserAccount,
   Product,
   ProductInput,
   RateMode,
@@ -58,14 +58,15 @@ import type {
 import { BOOTSTRAPPED_ADMIN_EMAIL, makeLocalTimestamp } from './types';
 
 function MainApp() {
-  const [storageMode, setStorageMode] = useState<StorageBackendMode>(() =>
-    getSavedLocalMode() ? 'local' : 'firebase'
+  const [localUser, setLocalUser] = useState<LocalUserAccount | null>(() =>
+    getSavedLocalSessionUser()
   );
-  const [user, setUser] = useState<User | null>(null);
+  const [localUsers, setLocalUsers] = useState<LocalUserAccount[]>(() => loadLocalUsers());
+
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
   const [staffRecord, setStaffRecord] = useState<StaffMember | null>(null);
-  const [accessRequest, setAccessRequest] = useState<AccessRequest | null>(null);
   const [checkingAccess, setCheckingAccess] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
@@ -82,50 +83,53 @@ function MainApp() {
     lastUpdatedAt: makeLocalTimestamp(),
     updatedBy: 'system',
   });
-  const [rateRefreshing, setRateRefreshing] = useState(false);
   const [rateError, setRateError] = useState<string | null>(null);
 
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
-  const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([]);
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
-  const [seeding, setSeeding] = useState(false);
 
-  const didAutoSyncRateRef = useRef(false);
+  const didInitRateRef = useRef(false);
 
-  // 1. Auth Listener (Firebase mode)
+  const storageMode: StorageBackendMode = localUser ? 'local' : 'firebase';
+
+  // 1. Cloud Auth Listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
+      setFirebaseUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
         setStaffRecord(null);
-        setAccessRequest(null);
         setCheckingAccess(false);
-        didAutoSyncRateRef.current = false;
+        didInitRateRef.current = false;
       }
     });
     return unsubscribe;
   }, []);
 
   const isBootstrappedAdmin = Boolean(
-    user && user.emailVerified && user.email === BOOTSTRAPPED_ADMIN_EMAIL
+    firebaseUser && firebaseUser.emailVerified && firebaseUser.email === BOOTSTRAPPED_ADMIN_EMAIL
   );
 
-  // 2. Load Free Local Database when storageMode === 'local'
+  // 2. Load Local Store when logged into a local user session
   useEffect(() => {
-    if (storageMode !== 'local') return;
+    if (storageMode !== 'local' || !localUser) return;
     setProducts(loadLocalProducts());
     setSales(loadLocalSales());
     setRateConfig(loadLocalRateConfig());
     setLoadingProducts(false);
     setLoadingSales(false);
     setRateError(null);
-  }, [storageMode]);
+  }, [storageMode, localUser]);
 
-  // 3. Check staff & access request docs when in Firebase mode
+  // 3. Check staff doc when logged into cloud session
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !user || !user.emailVerified) {
+    if (
+      storageMode !== 'firebase' ||
+      !authReady ||
+      !firebaseUser ||
+      !firebaseUser.emailVerified
+    ) {
       setCheckingAccess(false);
       return;
     }
@@ -136,9 +140,9 @@ function MainApp() {
     }
 
     setCheckingAccess(true);
-    const staffPath = `staff/${user.uid}`;
+    const staffPath = `staff/${firebaseUser.uid}`;
     const unsubStaff = onSnapshot(
-      doc(db, 'staff', user.uid),
+      doc(db, 'staff', firebaseUser.uid),
       (snap) => {
         setStaffRecord(snap.exists() ? (snap.data() as StaffMember) : null);
         setCheckingAccess(false);
@@ -146,33 +150,25 @@ function MainApp() {
       (err) => handleFirestoreError(err, OperationType.GET, staffPath)
     );
 
-    const reqPath = `accessRequests/${user.uid}`;
-    const unsubReq = onSnapshot(
-      doc(db, 'accessRequests', user.uid),
-      (snap) => {
-        setAccessRequest(snap.exists() ? (snap.data() as AccessRequest) : null);
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, reqPath)
-    );
-
-    return () => {
-      unsubStaff();
-      unsubReq();
-    };
-  }, [storageMode, authReady, user, isBootstrappedAdmin]);
+    return unsubStaff;
+  }, [storageMode, authReady, firebaseUser, isBootstrappedAdmin]);
 
   const isFirebaseAuthorized = Boolean(
-    user && user.emailVerified && (isBootstrappedAdmin || staffRecord !== null)
+    firebaseUser && firebaseUser.emailVerified && (isBootstrappedAdmin || staffRecord !== null)
   );
-  const isAdmin =
-    storageMode === 'local' ||
-    Boolean(isBootstrappedAdmin || (staffRecord && staffRecord.role === 'admin'));
 
-  // 4. Real-time Products Listener (Firebase mode)
+  const isAuthenticated = Boolean(localUser || isFirebaseAuthorized);
+
+  const isAdmin =
+    storageMode === 'local'
+      ? localUser?.role === 'admin'
+      : Boolean(isBootstrappedAdmin || (staffRecord && staffRecord.role === 'admin'));
+
+  // 4. Real-time Products Listener (Cloud mode)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !user || !isFirebaseAuthorized) return;
+    if (storageMode !== 'firebase' || !authReady || !firebaseUser || !isFirebaseAuthorized) return;
     setLoadingProducts(true);
-    const q = query(collection(db, 'products'), orderBy('name', 'asc'), limit(300));
+    const q = query(collection(db, 'products'), orderBy('name', 'asc'), limit(500));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -186,16 +182,16 @@ function MainApp() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'products')
     );
     return unsubscribe;
-  }, [storageMode, authReady, user, isFirebaseAuthorized]);
+  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized]);
 
-  // 5. Real-time Sales Listener (Firebase mode)
+  // 5. Real-time Sales Listener (Cloud mode)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !user || !isFirebaseAuthorized) return;
+    if (storageMode !== 'firebase' || !authReady || !firebaseUser || !isFirebaseAuthorized) return;
     setLoadingSales(true);
 
     const salesQuery = isAdmin
       ? query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(200))
-      : query(collection(db, 'sales'), where('userId', '==', user.uid), limit(200));
+      : query(collection(db, 'sales'), where('userId', '==', firebaseUser.uid), limit(200));
 
     const unsubscribe = onSnapshot(
       salesQuery,
@@ -215,27 +211,26 @@ function MainApp() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'sales')
     );
     return unsubscribe;
-  }, [storageMode, authReady, user, isFirebaseAuthorized, isAdmin]);
+  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized, isAdmin]);
 
-  // 6. Real-time ExchangeRateConfig Listener (Firebase mode, defaults to manual rate)
+  // 6. Real-time Manual Exchange Rate Config (Cloud mode)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !user || !isFirebaseAuthorized) return;
+    if (storageMode !== 'firebase' || !authReady || !firebaseUser || !isFirebaseAuthorized) return;
     const configRef = doc(db, 'exchangeRateConfig', 'bcv');
 
     const unsubscribe = onSnapshot(
       configRef,
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as ExchangeRateConfig;
-          setRateConfig(data);
-        } else if (!didAutoSyncRateRef.current) {
-          didAutoSyncRateRef.current = true;
+          setRateConfig(snap.data() as ExchangeRateConfig);
+        } else if (!didInitRateRef.current) {
+          didInitRateRef.current = true;
           void setDoc(configRef, {
             currentRate: 50,
             mode: 'manual',
             lastAutoRate: 0,
             lastUpdatedAt: serverTimestamp(),
-            updatedBy: user.uid,
+            updatedBy: firebaseUser.uid,
           });
         }
       },
@@ -243,148 +238,56 @@ function MainApp() {
     );
 
     return unsubscribe;
-  }, [storageMode, authReady, user, isFirebaseAuthorized]);
+  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized]);
 
-  // 7. Admin Staff & Access Requests Listeners (Firebase mode)
+  // 7. Admin Staff Listener (Cloud mode)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !user || !isFirebaseAuthorized || !isAdmin) {
+    if (
+      storageMode !== 'firebase' ||
+      !authReady ||
+      !firebaseUser ||
+      !isFirebaseAuthorized ||
+      !isAdmin
+    ) {
       return;
     }
 
     const unsubStaff = onSnapshot(
-      query(collection(db, 'staff'), limit(50)),
+      query(collection(db, 'staff'), limit(100)),
       (snap) => {
         setStaffList(snap.docs.map((d) => d.data() as StaffMember));
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'staff')
     );
 
-    const unsubRequests = onSnapshot(
-      query(collection(db, 'accessRequests'), limit(50)),
-      (snap) => {
-        setAccessRequests(snap.docs.map((d) => d.data() as AccessRequest));
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'accessRequests')
-    );
-
-    return () => {
-      unsubStaff();
-      unsubRequests();
-    };
-  }, [storageMode, authReady, user, isFirebaseAuthorized, isAdmin]);
+    return unsubStaff;
+  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized, isAdmin]);
 
   // ── Unified Store Handlers ──────────────────────────────────────────────────
-  const refreshAutoRate = useCallback(async () => {
-    setRateRefreshing(true);
+  const handleSwitchRateMode = async (_mode: RateMode, manualRate?: number) => {
     setRateError(null);
-    try {
-      const fetched = await fetchOfficialBcvRate();
-      if (storageMode === 'local') {
-        const saved = saveLocalRateConfig({
-          currentRate: fetched.rate,
-          mode: 'auto',
-          lastAutoRate: fetched.rate,
-          updatedBy: 'local-user',
-        });
-        setRateConfig(saved);
-      } else if (user) {
-        await setDoc(doc(db, 'exchangeRateConfig', 'bcv'), {
-          currentRate: fetched.rate,
-          mode: 'auto',
-          lastAutoRate: fetched.rate,
-          lastUpdatedAt: serverTimestamp(),
-          updatedBy: user.uid,
-        });
-      }
-    } catch (err) {
-      setRateError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo consultar la tasa BCV. Usa el modo manual.'
-      );
-    } finally {
-      setRateRefreshing(false);
-    }
-  }, [storageMode, user]);
+    if (!manualRate || manualRate <= 0) return;
 
-  const handleSwitchRateMode = async (mode: RateMode, manualRate?: number) => {
-    setRateError(null);
-
-    if (mode === 'auto') {
-      setRateRefreshing(true);
+    if (storageMode === 'local') {
+      const saved = saveLocalRateConfig({
+        currentRate: manualRate,
+        mode: 'manual',
+        lastAutoRate: rateConfig.lastAutoRate || 0,
+        updatedBy: localUser?.uid || 'local-user',
+      });
+      setRateConfig(saved);
+    } else if (firebaseUser) {
       try {
-        const fetched = await fetchOfficialBcvRate();
-        if (storageMode === 'local') {
-          const saved = saveLocalRateConfig({
-            currentRate: fetched.rate,
-            mode: 'auto',
-            lastAutoRate: fetched.rate,
-            updatedBy: 'local-user',
-          });
-          setRateConfig(saved);
-        } else if (user) {
-          await setDoc(doc(db, 'exchangeRateConfig', 'bcv'), {
-            currentRate: fetched.rate,
-            mode: 'auto',
-            lastAutoRate: fetched.rate,
-            lastUpdatedAt: serverTimestamp(),
-            updatedBy: user.uid,
-          });
-        }
-      } finally {
-        setRateRefreshing(false);
-      }
-      return;
-    }
-
-    if (manualRate && manualRate > 0) {
-      if (storageMode === 'local') {
-        const saved = saveLocalRateConfig({
+        await setDoc(doc(db, 'exchangeRateConfig', 'bcv'), {
           currentRate: manualRate,
           mode: 'manual',
           lastAutoRate: rateConfig.lastAutoRate || 0,
-          updatedBy: 'local-user',
+          lastUpdatedAt: serverTimestamp(),
+          updatedBy: firebaseUser.uid,
         });
-        setRateConfig(saved);
-      } else if (user) {
-        try {
-          await setDoc(doc(db, 'exchangeRateConfig', 'bcv'), {
-            currentRate: manualRate,
-            mode: 'manual',
-            lastAutoRate: rateConfig.lastAutoRate || 0,
-            lastUpdatedAt: serverTimestamp(),
-            updatedBy: user.uid,
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, 'exchangeRateConfig/bcv');
-        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, 'exchangeRateConfig/bcv');
       }
-    }
-  };
-
-  const handleSeedSampleProducts = async () => {
-    if (products.length > 0 || seeding) return;
-    setSeeding(true);
-    try {
-      if (storageMode === 'local') {
-        setProducts(localSeedProducts());
-      } else {
-        const batch = writeBatch(db);
-        for (const item of SAMPLE_MOTO_PRODUCTS) {
-          const ref = doc(collection(db, 'products'));
-          batch.set(ref, {
-            ...item,
-            updatedAt: serverTimestamp(),
-          });
-        }
-        await batch.commit();
-      }
-    } catch (err) {
-      if (storageMode === 'firebase') {
-        handleFirestoreError(err, OperationType.WRITE, 'products');
-      }
-    } finally {
-      setSeeding(false);
     }
   };
 
@@ -404,6 +307,7 @@ function MainApp() {
   };
 
   const handleUpdateProduct = async (id: string, input: ProductInput) => {
+    if (!isAdmin) return;
     if (storageMode === 'local') {
       setProducts(localUpdateProduct(id, input));
       return;
@@ -434,6 +338,7 @@ function MainApp() {
   };
 
   const handleDeleteProduct = async (product: Product) => {
+    if (!isAdmin) return;
     if (storageMode === 'local') {
       setProducts(localDeleteProduct(product.id));
       return;
@@ -445,6 +350,67 @@ function MainApp() {
     }
   };
 
+  const handleBulkImport = async (
+    items: ProductInput[]
+  ): Promise<{ createdCount: number; updatedCount: number }> => {
+    if (storageMode === 'local') {
+      const res = localBulkImportProducts(items, isAdmin);
+      setProducts(res.products);
+      return { createdCount: res.createdCount, updatedCount: res.updatedCount };
+    }
+
+    const bySku = new Map(products.map((p) => [p.sku.toUpperCase(), p]));
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    // Split writes into chunks <= 400 to respect Firestore batch limit (500)
+    const CHUNK_SIZE = 400;
+    for (let start = 0; start < items.length; start += CHUNK_SIZE) {
+      const chunk = items.slice(start, start + CHUNK_SIZE);
+      const batch = writeBatch(db);
+
+      for (const item of chunk) {
+        const key = item.sku.toUpperCase();
+        const existing = bySku.get(key);
+        if (existing) {
+          const ref = doc(db, 'products', existing.id);
+          const nextStock = Math.trunc(existing.stock) + Math.trunc(item.stock);
+          if (isAdmin) {
+            batch.update(ref, {
+              ...item,
+              stock: nextStock,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            // Standard Usuario can only create new items or add stock to existing ones
+            batch.update(ref, {
+              stock: nextStock,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          existing.stock = nextStock;
+          updatedCount += 1;
+        } else {
+          const ref = doc(collection(db, 'products'));
+          batch.set(ref, {
+            ...item,
+            updatedAt: serverTimestamp(),
+          });
+          bySku.set(key, { ...item, id: ref.id });
+          createdCount += 1;
+        }
+      }
+
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'products');
+      }
+    }
+
+    return { createdCount, updatedCount };
+  };
+
   const handleExecuteSale = async (draft: SaleDraft): Promise<Sale> => {
     if (storageMode === 'local') {
       const result = localCompleteSale(draft);
@@ -453,6 +419,7 @@ function MainApp() {
       return result.sale;
     }
 
+    const isQuote = draft.documentType === 'Presupuesto';
     const saleRef = doc(collection(db, 'sales'));
     const salePayload = {
       ...draft,
@@ -461,37 +428,41 @@ function MainApp() {
     };
 
     try {
-      await runTransaction(db, async (transaction) => {
-        const productSnapshots = await Promise.all(
-          draft.items.map((item) => transaction.get(doc(db, 'products', item.productId)))
-        );
+      if (isQuote) {
+        await setDoc(saleRef, salePayload);
+      } else {
+        await runTransaction(db, async (transaction) => {
+          const productSnapshots = await Promise.all(
+            draft.items.map((item) => transaction.get(doc(db, 'products', item.productId)))
+          );
 
-        for (let i = 0; i < draft.items.length; i++) {
-          const snap = productSnapshots[i];
-          const item = draft.items[i];
-          if (!snap.exists()) {
-            throw new Error(`El producto "${item.productName}" ya no existe en inventario.`);
+          for (let i = 0; i < draft.items.length; i++) {
+            const snap = productSnapshots[i];
+            const item = draft.items[i];
+            if (!snap.exists()) {
+              throw new Error(`El producto "${item.productName}" ya no existe en inventario.`);
+            }
+            const currentStock = Math.trunc(Number((snap.data() as Product).stock) || 0);
+            if (currentStock < item.quantity) {
+              throw new Error(
+                `Stock insuficiente para "${item.productName}". Disponible: ${currentStock}.`
+              );
+            }
           }
-          const currentStock = Math.trunc(Number((snap.data() as Product).stock) || 0);
-          if (currentStock < item.quantity) {
-            throw new Error(
-              `Stock insuficiente para "${item.productName}". Disponible: ${currentStock}.`
-            );
+
+          for (let i = 0; i < draft.items.length; i++) {
+            const snap = productSnapshots[i];
+            const item = draft.items[i];
+            const currentStock = Math.trunc(Number((snap.data() as Product).stock) || 0);
+            transaction.update(doc(db, 'products', item.productId), {
+              stock: currentStock - Math.trunc(item.quantity),
+              updatedAt: serverTimestamp(),
+            });
           }
-        }
 
-        for (let i = 0; i < draft.items.length; i++) {
-          const snap = productSnapshots[i];
-          const item = draft.items[i];
-          const currentStock = Math.trunc(Number((snap.data() as Product).stock) || 0);
-          transaction.update(doc(db, 'products', item.productId), {
-            stock: currentStock - Math.trunc(item.quantity),
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        transaction.set(saleRef, salePayload);
-      });
+          transaction.set(saleRef, salePayload);
+        });
+      }
 
       return {
         ...draft,
@@ -511,43 +482,47 @@ function MainApp() {
   };
 
   const handleVoidSale = async (sale: Sale, reason: string) => {
+    if (!isAdmin) return;
     if (storageMode === 'local') {
-      const res = localVoidSale(sale.id, 'local-user', reason);
+      const res = localVoidSale(sale.id, localUser?.uid || 'local-admin', reason);
       setProducts(res.products);
       setSales(res.sales);
       return;
     }
-    if (!user) return;
+    if (!firebaseUser) return;
     const saleRef = doc(db, 'sales', sale.id);
     try {
       await runTransaction(db, async (transaction) => {
         const saleSnap = await transaction.get(saleRef);
-        if (!saleSnap.exists()) throw new Error('La venta ya no existe.');
+        if (!saleSnap.exists()) throw new Error('El documento ya no existe.');
         const saleData = saleSnap.data() as Sale;
         if (saleData.status !== 'completed') {
-          throw new Error('Esta venta ya fue anulada.');
+          throw new Error('Este documento ya fue anulado.');
         }
 
-        const productSnaps = await Promise.all(
-          saleData.items.map((item) => transaction.get(doc(db, 'products', item.productId)))
-        );
+        const isQuote = saleData.documentType === 'Presupuesto';
+        if (!isQuote) {
+          const productSnaps = await Promise.all(
+            saleData.items.map((item) => transaction.get(doc(db, 'products', item.productId)))
+          );
 
-        for (let i = 0; i < saleData.items.length; i++) {
-          const item = saleData.items[i];
-          const pSnap = productSnaps[i];
-          if (pSnap.exists()) {
-            const currentStock = Math.trunc(Number((pSnap.data() as Product).stock) || 0);
-            transaction.update(doc(db, 'products', item.productId), {
-              stock: currentStock + Math.trunc(item.quantity),
-              updatedAt: serverTimestamp(),
-            });
+          for (let i = 0; i < saleData.items.length; i++) {
+            const item = saleData.items[i];
+            const pSnap = productSnaps[i];
+            if (pSnap.exists()) {
+              const currentStock = Math.trunc(Number((pSnap.data() as Product).stock) || 0);
+              transaction.update(doc(db, 'products', item.productId), {
+                stock: currentStock + Math.trunc(item.quantity),
+                updatedAt: serverTimestamp(),
+              });
+            }
           }
         }
 
         transaction.update(saleRef, {
           status: 'voided',
           voidedAt: serverTimestamp(),
-          voidedBy: user.uid,
+          voidedBy: firebaseUser.uid,
           voidReason: reason,
         });
       });
@@ -556,17 +531,22 @@ function MainApp() {
     }
   };
 
-  const handleEnterLocalMode = () => {
-    setSavedLocalMode(true);
-    setStorageMode('local');
+  const handleLocalLoginSuccess = (account: LocalUserAccount) => {
+    setLocalUser(account);
+    setLocalUsers(loadLocalUsers());
   };
 
-  const handleExitOrSignOut = () => {
-    if (storageMode === 'local') {
+  const handleSignOut = () => {
+    if (localUser) {
+      setSavedLocalSessionUid(null);
       setSavedLocalMode(false);
-      setStorageMode('firebase');
-    } else {
+      setLocalUser(null);
+      setStaffModalOpen(false);
+      setActiveTab('pos');
+    } else if (firebaseUser) {
       void signOut(auth);
+      setStaffModalOpen(false);
+      setActiveTab('pos');
     }
   };
 
@@ -588,30 +568,28 @@ function MainApp() {
     [products]
   );
 
-  const pendingRequestsCount = useMemo(
-    () => accessRequests.filter((r) => r.status === 'pending').length,
-    [accessRequests]
-  );
-
-  if (storageMode === 'firebase' && (!authReady || !user || !isFirebaseAuthorized)) {
+  if (!isAuthenticated) {
     return (
       <AuthGate
-        user={user}
+        firebaseUser={firebaseUser}
         authReady={authReady}
-        isAuthorized={isFirebaseAuthorized}
-        accessRequest={accessRequest}
+        isFirebaseAuthorized={isFirebaseAuthorized}
         checkingAccess={checkingAccess}
-        onEnterLocalMode={handleEnterLocalMode}
+        onLocalLoginSuccess={handleLocalLoginSuccess}
       />
     );
   }
 
   const cashierDisplayName =
     storageMode === 'local'
-      ? 'Caja Principal (Local)'
-      : user?.displayName || staffRecord?.displayName || user?.email?.split('@')[0] || 'Cajero';
+      ? localUser?.displayName || 'Usuario'
+      : firebaseUser?.displayName ||
+        staffRecord?.displayName ||
+        firebaseUser?.email?.split('@')[0] ||
+        'Usuario';
 
-  const activeUserId = storageMode === 'local' ? 'local-user' : user?.uid || 'unknown';
+  const activeUserId =
+    storageMode === 'local' ? localUser?.uid || 'local-user' : firebaseUser?.uid || 'unknown';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -620,17 +598,14 @@ function MainApp() {
         onTabChange={setActiveTab}
         storageMode={storageMode}
         rateConfig={rateConfig}
-        rateRefreshing={rateRefreshing}
         rateError={rateError}
-        onRefreshAutoRate={refreshAutoRate}
         onSwitchRateMode={handleSwitchRateMode}
         lowStockCount={lowStockCount}
         isAdmin={isAdmin}
-        pendingRequestsCount={pendingRequestsCount}
         onOpenStaffModal={() => setStaffModalOpen(true)}
         onExportLocalBackup={handleExportLocalBackup}
         userName={cashierDisplayName}
-        onSignOut={handleExitOrSignOut}
+        onSignOut={handleSignOut}
       />
 
       <main className="flex-1 pb-10">
@@ -643,8 +618,7 @@ function MainApp() {
             cashierName={cashierDisplayName}
             onExecuteSale={handleExecuteSale}
             onSaleCompleted={(sale) => setReceiptSale(sale)}
-            onSeedSampleProducts={handleSeedSampleProducts}
-            seeding={seeding}
+            onNavigateInventory={() => setActiveTab('inventory')}
           />
         )}
 
@@ -658,8 +632,7 @@ function MainApp() {
             onUpdateProduct={handleUpdateProduct}
             onQuickRestock={handleQuickRestock}
             onDeleteProduct={handleDeleteProduct}
-            onSeedSampleProducts={handleSeedSampleProducts}
-            seeding={seeding}
+            onBulkImport={handleBulkImport}
           />
         )}
 
@@ -678,12 +651,15 @@ function MainApp() {
 
       <ReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />
 
-      {storageMode === 'firebase' && (
+      {isAdmin && (
         <StaffModal
           open={staffModalOpen}
           onClose={() => setStaffModalOpen(false)}
+          storageMode={storageMode}
+          currentUserId={activeUserId}
           staff={staffList}
-          accessRequests={accessRequests}
+          localUsers={localUsers}
+          onLocalUsersChanged={(next) => setLocalUsers(next)}
         />
       )}
     </div>

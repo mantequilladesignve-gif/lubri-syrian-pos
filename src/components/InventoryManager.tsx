@@ -1,13 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Edit3,
-  PackagePlus,
+  FileSpreadsheet,
   Plus,
   Search,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
+import {
+  downloadEmptyInventoryTemplate,
+  exportInventoryToExcel,
+  parseInventoryExcelFile,
+} from '../services/excelService';
 import type { ExchangeRateConfig, Product, ProductCategory, ProductInput } from '../types';
 import {
   formatBs,
@@ -27,8 +34,7 @@ interface InventoryManagerProps {
   onUpdateProduct: (id: string, input: ProductInput) => Promise<void>;
   onQuickRestock: (product: Product, addAmount: number) => Promise<void>;
   onDeleteProduct: (product: Product) => Promise<void>;
-  onSeedSampleProducts: () => Promise<void>;
-  seeding: boolean;
+  onBulkImport: (items: ProductInput[]) => Promise<{ createdCount: number; updatedCount: number }>;
 }
 
 const EMPTY_FORM: ProductInput = {
@@ -51,8 +57,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   onUpdateProduct,
   onQuickRestock,
   onDeleteProduct,
-  onSeedSampleProducts,
-  seeding,
+  onBulkImport,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | ProductCategory>('Todas');
@@ -62,8 +67,22 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   const [formState, setFormState] = useState<ProductInput>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
   const [customRestockTarget, setCustomRestockTarget] = useState<Product | null>(null);
   const [restockQty, setRestockQty] = useState('10');
+
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Excel Bulk Import State
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importPreview, setImportPreview] = useState<{
+    fileName: string;
+    items: ProductInput[];
+    errors: string[];
+  } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
   const activeRate = rateConfig.currentRate > 0 ? rateConfig.currentRate : 1;
 
@@ -100,6 +119,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   };
 
   const openEditModal = (product: Product) => {
+    if (!isAdmin) return;
     setEditingProduct(product);
     setFormState({
       sku: product.sku,
@@ -165,28 +185,97 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !isAdmin || deleting) return;
+    setDeleting(true);
+    try {
+      await onDeleteProduct(deleteTarget);
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleExcelFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportFeedback(null);
+    try {
+      const parsed = await parseInventoryExcelFile(file);
+      setImportPreview({
+        fileName: file.name,
+        items: parsed.items,
+        errors: parsed.errors,
+      });
+    } catch (err) {
+      setImportFeedback(
+        err instanceof Error ? err.message : 'No se pudo leer el archivo Excel.'
+      );
+    }
+  };
+
+  const handleConfirmBulkImport = async () => {
+    if (!importPreview || importPreview.items.length === 0 || importing) return;
+    setImporting(true);
+    try {
+      const { createdCount, updatedCount } = await onBulkImport(importPreview.items);
+      setImportPreview(null);
+      setImportFeedback(
+        `Importación completada: ${createdCount} producto(s) nuevo(s) y ${updatedCount} existencia(s) actualizada(s).`
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Control de Inventario</h1>
           <p className="text-sm text-slate-500">
-            {counts.total} productos registrados · {counts.low} con stock bajo · {counts.out} agotados
+            {counts.total} productos · {counts.low} con stock bajo · {counts.out} agotados
+            {!isAdmin && ' · Rol Usuario (Agregar productos y existencias)'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {products.length === 0 && (
-            <button
-              type="button"
-              disabled={seeding}
-              onClick={onSeedSampleProducts}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <PackagePlus className="w-4 h-4 text-[#1E3A8A]" />
-              {seeding ? 'Cargando...' : 'Cargar 8 Productos de Ejemplo'}
-            </button>
-          )}
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleExcelFileSelected}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={downloadEmptyInventoryTemplate}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            title="Descargar plantilla vacía en formato Excel (.xlsx)"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-[#1E3A8A]" />
+            Plantilla (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            title="Cargar productos de forma masiva desde Excel (.xlsx)"
+          >
+            <Upload className="w-4 h-4 text-[#1E3A8A]" />
+            Importar (.xlsx)
+          </button>
+          <button
+            type="button"
+            disabled={products.length === 0}
+            onClick={() => exportInventoryToExcel(products)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            title="Exportar todo el inventario lleno en Excel (.xlsx)"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+            Exportar (.xlsx)
+          </button>
           <button
             type="button"
             onClick={openCreateModal}
@@ -197,6 +286,22 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
           </button>
         </div>
       </div>
+
+      {importFeedback && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {importFeedback}
+          </span>
+          <button
+            type="button"
+            onClick={() => setImportFeedback(null)}
+            className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
         <div className="relative flex-1">
@@ -265,7 +370,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 <th className="py-3 px-4 text-right">Costo USD</th>
                 <th className="py-3 px-4 text-right">Precio USD</th>
                 <th className="py-3 px-4 text-right">Precio Bs.</th>
-                <th className="py-3 px-4 text-right">Stock</th>
+                <th className="py-3 px-4 text-right">Existencia</th>
                 <th className="py-3 px-4">Estado</th>
                 <th className="py-3 px-4 text-right">Ingreso Rápido y Acciones</th>
               </tr>
@@ -282,7 +387,9 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
               ) : filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-10 text-center text-slate-500">
-                    No hay productos para mostrar con los filtros actuales.
+                    {products.length === 0
+                      ? 'Crea tu primer producto con "Nuevo Producto" o importa una plantilla Excel (.xlsx).'
+                      : 'No hay productos para mostrar con los filtros actuales.'}
                   </td>
                 </tr>
               ) : (
@@ -334,7 +441,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                             type="button"
                             onClick={() => onQuickRestock(product, 1)}
                             className="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#1E3A8A] font-mono text-xs font-bold cursor-pointer"
-                            title="Sumar 1 unidad al stock"
+                            title="Sumar 1 unidad a la existencia"
                           >
                             +1
                           </button>
@@ -342,7 +449,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                             type="button"
                             onClick={() => onQuickRestock(product, 5)}
                             className="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#1E3A8A] font-mono text-xs font-bold cursor-pointer"
-                            title="Sumar 5 unidades al stock"
+                            title="Sumar 5 unidades a la existencia"
                           >
                             +5
                           </button>
@@ -362,15 +469,15 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                                 type="button"
                                 onClick={() => openEditModal(product)}
                                 className="p-1.5 rounded-md text-slate-500 hover:text-[#1E3A8A] hover:bg-slate-100 cursor-pointer"
-                                title="Editar producto"
+                                title="Modificar ítem (Solo Administrador)"
                               >
                                 <Edit3 className="w-4 h-4" />
                               </button>
                               <button
                                 type="button"
-                                onClick={() => onDeleteProduct(product)}
+                                onClick={() => setDeleteTarget(product)}
                                 className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                                title="Eliminar producto"
+                                title="Eliminar ítem (Solo Administrador)"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -387,12 +494,13 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
         </div>
       </div>
 
+      {/* Add / Edit Product Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
             <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
-                {editingProduct ? 'Editar Producto' : 'Nuevo Producto'}
+                {editingProduct ? 'Modificar Producto (Administrador)' : 'Crear Producto por Existencia'}
               </h3>
               <button
                 type="button"
@@ -427,7 +535,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Categoría
+                    Rubro / Categoría
                   </label>
                   <select
                     value={formState.category}
@@ -456,7 +564,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     maxLength={160}
                     value={formState.name}
                     onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                    placeholder="Ej. Aceite Motul 7100 10W-40 1L"
+                    placeholder="Ej. Aceite 20W-50 / Casco Integral / Batería 12V"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
@@ -509,7 +617,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Stock
+                    Existencia
                   </label>
                   <input
                     type="number"
@@ -562,15 +670,16 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
         </div>
       )}
 
+      {/* Custom Restock Modal */}
       {customRestockTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6">
-            <h3 className="text-base font-bold text-slate-900">Ingreso de Mercancía</h3>
+            <h3 className="text-base font-bold text-slate-900">Ingreso de Existencia</h3>
             <p className="mt-1 text-xs text-slate-600">{customRestockTarget.name}</p>
             <form onSubmit={handleCustomRestockSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Unidades recibidas a sumar (Stock actual: {customRestockTarget.stock})
+                  Unidades recibidas a sumar (Actual: {customRestockTarget.stock})
                 </label>
                 <input
                   type="number"
@@ -598,6 +707,100 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6">
+            <h3 className="text-base font-bold text-red-900">Eliminar Ítem de Inventario</h3>
+            <p className="mt-2 text-sm text-slate-700">
+              ¿Confirmas eliminar <span className="font-semibold">{deleteTarget.name}</span> ({deleteTarget.sku})? Esta acción solo está permitida para el Administrador.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {deleting ? 'Eliminando...' : 'Eliminar Ítem'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Excel Import Preview Modal */}
+      {importPreview && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
+            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Importación Masiva (.xlsx)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setImportPreview(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="text-xs text-slate-600">
+                Archivo: <span className="font-mono font-bold text-slate-900">{importPreview.fileName}</span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-sm text-[#1E3A8A] font-semibold">
+                {importPreview.items.length} fila(s) válidas listas para ingresar al inventario.
+              </div>
+
+              {importPreview.errors.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1 max-h-36 overflow-y-auto">
+                  <div className="font-bold">
+                    {importPreview.errors.length} fila(s) omitidas por errores:
+                  </div>
+                  {importPreview.errors.map((err, i) => (
+                    <div key={i}>· {err}</div>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-xs text-slate-500">
+                Los SKU nuevos se crearán en el inventario; los SKU existentes sumarán las unidades indicadas en la columna Stock.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setImportPreview(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={importPreview.items.length === 0 || importing}
+                  onClick={handleConfirmBulkImport}
+                  className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {importing
+                    ? 'Importando...'
+                    : `Importar ${importPreview.items.length} Producto(s)`}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

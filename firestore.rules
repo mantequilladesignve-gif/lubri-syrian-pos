@@ -57,7 +57,19 @@ service cloud.firestore {
 
     // ── Validation Blueprints ─────────────────────────────────────────────────
     function isValidCategory(cat) {
-      return cat in ['Aceites', 'Filtros', 'Frenos', 'Kit de Arrastre', 'Cauchos', 'Eléctrico', 'Otros'];
+      return cat in [
+        'Aceites',
+        'Cascos',
+        'Cauchos',
+        'Baterías',
+        'Accesorios',
+        'Repuestos',
+        'Filtros',
+        'Frenos',
+        'Kit de Arrastre',
+        'Eléctrico',
+        'Otros'
+      ];
     }
 
     function isValidProduct(data) {
@@ -81,13 +93,14 @@ service cloud.firestore {
           'status', 'createdAt', 'userId', 'cashierName'
         ])
         && data.keys().hasOnly([
-          'receiptNumber', 'items', 'totalUsd', 'bcvRateUsed', 'rateSource',
+          'receiptNumber', 'documentType', 'items', 'totalUsd', 'bcvRateUsed', 'rateSource',
           'totalBs', 'paymentMethod', 'cashReceived', 'changeAmount',
           'usdPaid', 'bsPaid', 'paymentReference',
           'status', 'createdAt', 'userId', 'cashierName',
           'voidedAt', 'voidedBy', 'voidReason'
         ])
         && data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 32
+        && (!('documentType' in data) || (data.documentType is string && data.documentType in ['Venta', 'Nota de Entrega', 'Presupuesto']))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 100
         && data.items[0] is map
         && data.items[0].keys().hasAll(['productId', 'sku', 'productName', 'quantity', 'unitPriceUsd', 'subtotalUsd'])
@@ -116,6 +129,7 @@ service cloud.firestore {
 
     function isValidSaleCreate(data) {
       return isValidSaleBase(data)
+        && ('documentType' in data)
         && data.status == 'completed'
         && data.createdAt == request.time
         && data.userId == request.auth.uid
@@ -170,7 +184,7 @@ service cloud.firestore {
       allow update: if isValidId(productId) && isStoreMember() && isValidProduct(incoming()) && (
         // Action 1: Stock adjustment (POS sale, void return, or quick +stock restock)
         (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])) ||
-        // Action 2: Full product edit by store admin
+        // Action 2: Full product edit by store admin only
         (isStoreAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'brand', 'costUsd', 'priceUsd', 'stock', 'minStock', 'updatedAt']))
       );
       allow delete: if isValidId(productId) && isStoreAdmin();

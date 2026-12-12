@@ -12,10 +12,14 @@ export function makeLocalTimestamp(ms: number = Date.now()): TimestampLike {
 
 export const PRODUCT_CATEGORIES = [
   'Aceites',
+  'Cascos',
+  'Cauchos',
+  'Baterías',
+  'Accesorios',
+  'Repuestos',
   'Filtros',
   'Frenos',
   'Kit de Arrastre',
-  'Cauchos',
   'Eléctrico',
   'Otros',
 ] as const;
@@ -31,6 +35,9 @@ export const PAYMENT_METHODS = [
 ] as const;
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const DOCUMENT_TYPES = ['Venta', 'Nota de Entrega', 'Presupuesto'] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 export type RateMode = 'auto' | 'manual';
 export type RateSource = 'auto_bcv' | 'manual';
@@ -73,6 +80,7 @@ export interface SaleItem {
 
 export interface SaleDraft {
   receiptNumber: string;
+  documentType: DocumentType;
   items: SaleItem[];
   totalUsd: number;
   bcvRateUsed: number;
@@ -111,6 +119,10 @@ export interface StaffMember {
   email: string;
   role: StaffRole;
   createdAt?: TimestampLike | null;
+}
+
+export interface LocalUserAccount extends StaffMember {
+  passwordHash: string;
 }
 
 export interface AccessRequest {

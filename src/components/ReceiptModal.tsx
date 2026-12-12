@@ -12,6 +12,14 @@ interface ReceiptModalProps {
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => {
   if (!sale) return null;
 
+  const docType = sale.documentType || 'Venta';
+  const docTitle =
+    docType === 'Nota de Entrega'
+      ? 'NOTA DE ENTREGA'
+      : docType === 'Presupuesto'
+        ? 'PRESUPUESTO'
+        : 'FACTURA / COMPROBANTE DE VENTA';
+
   const saleDate = sale.createdAt
     ? sale.createdAt.toDate().toLocaleString('es-VE', {
         dateStyle: 'medium',
@@ -19,20 +27,26 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
       })
     : new Date().toLocaleString('es-VE');
 
-  const handleDownloadTxt = () => {
+  const handlePrintFiscalTicket = () => {
+    document.body.classList.remove('print-report-mode');
+    window.print();
+  };
+
+  const handleDownloadFiscalTxt = () => {
     const lines = [
       '========================================',
       '              LUBRI SYRIAN              ',
       '            RIF: J-29768741-6           ',
       '       Moto Partes y Lubricantes        ',
       '========================================',
-      `Comprobante: ${sale.receiptNumber}`,
-      `Fecha:       ${saleDate}`,
-      `Cajero:      ${sale.cashierName}`,
-      `Estado:      ${sale.status === 'voided' ? 'ANULADA' : 'COMPLETADA'}`,
-      `Tasa (${sale.rateSource === 'auto_bcv' ? 'BCV Auto' : 'Manual'}): ${formatBs(sale.bcvRateUsed)} / $1`,
+      `DOCUMENTO:   ${docTitle}`,
+      `NUMERO:      ${sale.receiptNumber}`,
+      `FECHA/HORA:  ${saleDate}`,
+      `ATENDIDO:    ${sale.cashierName}`,
+      `ESTADO:      ${sale.status === 'voided' ? 'ANULADO' : 'EMITIDO'}`,
+      `TASA:        ${formatBs(sale.bcvRateUsed)} / $1`,
       '----------------------------------------',
-      'Cant  Producto                Subtotal  ',
+      'CANT  PRODUCTO                SUBTOTAL  ',
       '----------------------------------------',
       ...sale.items.map(
         (item) =>
@@ -41,30 +55,38 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
       '----------------------------------------',
       `TOTAL USD:   ${formatUsd(sale.totalUsd)}`,
       `TOTAL BS.:   ${formatBs(sale.totalBs)}`,
-      `Método:      ${sale.paymentMethod}`,
-      ...(sale.paymentMethod === 'Mixto'
+      ...(docType !== 'Presupuesto'
         ? [
-            `  Pago USD:  ${formatUsd(sale.usdPaid || 0)}`,
-            `  Pago Bs.:  ${formatBs(sale.bsPaid || 0)}`,
+            `PAGO:        ${sale.paymentMethod}`,
+            ...(sale.paymentMethod === 'Mixto'
+              ? [
+                  `  PAGO USD:  ${formatUsd(sale.usdPaid || 0)}`,
+                  `  PAGO BS.:  ${formatBs(sale.bsPaid || 0)}`,
+                ]
+              : []),
+            ...(sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto'
+              ? [
+                  `RECIBIDO:    ${
+                    sale.paymentMethod === 'Efectivo Bs.'
+                      ? formatBs(sale.cashReceived)
+                      : formatUsd(sale.cashReceived)
+                  }`,
+                ]
+              : []),
+            ...(sale.changeAmount > 0
+              ? [
+                  `VUELTO:      ${
+                    sale.paymentMethod === 'Efectivo Bs.'
+                      ? formatBs(sale.changeAmount)
+                      : formatUsd(sale.changeAmount)
+                  }`,
+                ]
+              : []),
+            ...(sale.paymentReference ? [`REFERENCIA:  ${sale.paymentReference}`] : []),
           ]
-        : []),
-      ...(sale.cashReceived > 0
-        ? [
-            `Recibido:    ${
-              sale.paymentMethod === 'Efectivo Bs.'
-                ? formatBs(sale.cashReceived)
-                : formatUsd(sale.cashReceived)
-            }`,
-            `Vuelto:      ${
-              sale.paymentMethod === 'Efectivo Bs.'
-                ? formatBs(sale.changeAmount)
-                : formatUsd(sale.changeAmount)
-            }`,
-          ]
-        : []),
-      ...(sale.paymentReference ? [`Referencia:  ${sale.paymentReference}`] : []),
+        : ['* PRESUPUESTO VALIDO POR 24 HORAS *']),
       '========================================',
-      '    ¡Gracias por preferir LUBRI SYRIAN!   ',
+      '    GRACIAS POR PREFERIR LUBRI SYRIAN   ',
       '========================================',
     ];
 
@@ -72,7 +94,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `recibo-${sale.receiptNumber}.txt`;
+    link.download = `fiscal-${sale.receiptNumber}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -83,7 +105,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
       <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between no-print">
-          <h3 className="text-sm font-bold text-slate-900">Comprobante de Venta</h3>
+          <h3 className="text-sm font-bold text-slate-900">{docTitle}</h3>
           <button
             type="button"
             onClick={onClose}
@@ -98,30 +120,31 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
           <div className="flex flex-col items-center text-center pb-4 border-b border-dashed border-slate-300">
             <LubriSyrianBrand size="md" showRif />
             <p className="text-xs text-slate-500 mt-1.5">Moto Partes y Lubricantes</p>
+            <div className="mt-2 font-mono text-xs font-extrabold tracking-wide text-[#1E3A8A]">
+              {docTitle}
+            </div>
             {sale.status === 'voided' && (
-              <div className="mt-2 px-3 py-1 rounded bg-red-100 text-red-800 font-bold text-xs uppercase tracking-wider">
-                Venta Anulada
+              <div className="mt-1.5 px-3 py-1 rounded bg-red-100 text-red-800 font-bold text-xs uppercase tracking-wider">
+                Documento Anulado
               </div>
             )}
           </div>
 
           <div className="py-3 border-b border-dashed border-slate-300 text-xs space-y-1">
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">Comprobante:</span>
+              <span className="text-slate-500">Nro. Documento:</span>
               <span className="font-mono font-semibold tabular-nums">{sale.receiptNumber}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">Fecha:</span>
+              <span className="text-slate-500">Fecha y Hora:</span>
               <span className="font-mono tabular-nums">{saleDate}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">Cajero:</span>
+              <span className="text-slate-500">Emitido por:</span>
               <span className="font-medium truncate max-w-[200px]">{sale.cashierName}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span className="text-slate-500">
-                Tasa ({sale.rateSource === 'auto_bcv' ? 'BCV Auto' : 'Manual'}):
-              </span>
+              <span className="text-slate-500">Tasa del Día:</span>
               <span className="font-mono font-semibold tabular-nums">
                 {formatBs(sale.bcvRateUsed)}
               </span>
@@ -171,76 +194,82 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
             </div>
           </div>
 
-          <div className="pt-3 text-xs space-y-1">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Forma de pago:</span>
-              <span className="font-semibold text-slate-900">{sale.paymentMethod}</span>
+          {docType === 'Presupuesto' ? (
+            <div className="pt-3 text-center text-xs text-slate-600 font-medium">
+              Presupuesto informativo · Sujeto a disponibilidad de existencia.
             </div>
-
-            {sale.paymentMethod === 'Mixto' && (
-              <>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Abono en USD:</span>
-                  <span className="font-mono tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Abono en Bs.:</span>
-                  <span className="font-mono tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
-                </div>
-              </>
-            )}
-
-            {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
+          ) : (
+            <div className="pt-3 text-xs space-y-1">
               <div className="flex justify-between">
-                <span className="text-slate-500">Recibido:</span>
-                <span className="font-mono tabular-nums">
-                  {sale.paymentMethod === 'Efectivo Bs.'
-                    ? formatBs(sale.cashReceived)
-                    : formatUsd(sale.cashReceived)}
-                </span>
+                <span className="text-slate-500">Forma de pago:</span>
+                <span className="font-semibold text-slate-900">{sale.paymentMethod}</span>
               </div>
-            )}
 
-            {sale.changeAmount > 0 && (
-              <div className="flex justify-between font-semibold text-emerald-700">
-                <span>Vuelto entregado:</span>
-                <span className="font-mono tabular-nums">
-                  {sale.paymentMethod === 'Efectivo Bs.'
-                    ? formatBs(sale.changeAmount)
-                    : formatUsd(sale.changeAmount)}
-                </span>
-              </div>
-            )}
+              {sale.paymentMethod === 'Mixto' && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Abono en USD:</span>
+                    <span className="font-mono tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Abono en Bs.:</span>
+                    <span className="font-mono tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
+                  </div>
+                </>
+              )}
 
-            {sale.paymentReference && (
-              <div className="flex justify-between">
-                <span className="text-slate-500">Referencia:</span>
-                <span className="font-mono tabular-nums">{sale.paymentReference}</span>
-              </div>
-            )}
-          </div>
+              {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Recibido:</span>
+                  <span className="font-mono tabular-nums">
+                    {sale.paymentMethod === 'Efectivo Bs.'
+                      ? formatBs(sale.cashReceived)
+                      : formatUsd(sale.cashReceived)}
+                  </span>
+                </div>
+              )}
+
+              {sale.changeAmount > 0 && (
+                <div className="flex justify-between font-semibold text-emerald-700">
+                  <span>Vuelto entregado:</span>
+                  <span className="font-mono tabular-nums">
+                    {sale.paymentMethod === 'Efectivo Bs.'
+                      ? formatBs(sale.changeAmount)
+                      : formatUsd(sale.changeAmount)}
+                  </span>
+                </div>
+              )}
+
+              {sale.paymentReference && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Referencia:</span>
+                  <span className="font-mono tabular-nums">{sale.paymentReference}</span>
+                </div>
+              )}
+            </div>
+          )}
 
           <p className="mt-5 text-center text-[11px] text-slate-500">
-            ¡Gracias por su compra en LUBRI SYRIAN!
+            ¡Gracias por su preferencia en LUBRI SYRIAN!
           </p>
         </div>
 
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center gap-2.5 no-print">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrintFiscalTicket}
             className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-bold transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            Imprimir
+            Imprimir (Fiscal)
           </button>
           <button
             type="button"
-            onClick={handleDownloadTxt}
+            onClick={handleDownloadFiscalTxt}
             className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            Descargar (.txt)
+            Ticket (.txt)
           </button>
         </div>
       </div>

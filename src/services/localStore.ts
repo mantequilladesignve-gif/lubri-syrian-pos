@@ -1,11 +1,13 @@
 import type {
   ExchangeRateConfig,
+  LocalUserAccount,
   Product,
   ProductInput,
   Sale,
   SaleDraft,
+  StaffRole,
 } from '../types';
-import { makeLocalTimestamp } from '../types';
+import { makeLocalTimestamp, sanitizeString } from '../types';
 import { SAMPLE_MOTO_PRODUCTS } from './seedData';
 
 const KEYS = {
@@ -13,6 +15,8 @@ const KEYS = {
   PRODUCTS: 'lubri_syrian_products_v1',
   SALES: 'lubri_syrian_sales_v1',
   RATE: 'lubri_syrian_rate_v1',
+  USERS: 'lubri_syrian_users_v1',
+  SESSION_UID: 'lubri_syrian_session_uid_v1',
 } as const;
 
 interface StoredProduct extends Omit<Product, 'updatedAt'> {
@@ -28,11 +32,26 @@ interface StoredRateConfig extends Omit<ExchangeRateConfig, 'lastUpdatedAt'> {
   lastUpdatedAtMs: number;
 }
 
+interface StoredUserAccount extends Omit<LocalUserAccount, 'createdAt'> {
+  createdAtMs: number;
+}
+
 function createId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
   }
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export async function hashPassword(plain: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(`lubri-syrian:${plain}`);
+    const digest = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `fallback:${plain}`;
 }
 
 export function getSavedLocalMode(): boolean {
@@ -55,6 +74,130 @@ export function setSavedLocalMode(enabled: boolean): void {
   }
 }
 
+// ── Local User Accounts (Admin-managed) ───────────────────────────────────────
+export function loadLocalUsers(): LocalUserAccount[] {
+  try {
+    const raw = window.localStorage.getItem(KEYS.USERS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as StoredUserAccount[];
+    return parsed.map((u) => ({
+      ...u,
+      createdAt: makeLocalTimestamp(u.createdAtMs || Date.now()),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalUsers(users: LocalUserAccount[]): LocalUserAccount[] {
+  const serialized: StoredUserAccount[] = users.map((u) => ({
+    uid: u.uid,
+    displayName: u.displayName,
+    email: u.email,
+    role: u.role,
+    passwordHash: u.passwordHash,
+    createdAtMs: u.createdAt ? u.createdAt.toMillis() : Date.now(),
+  }));
+  window.localStorage.setItem(KEYS.USERS, JSON.stringify(serialized));
+  return users;
+}
+
+export function hasLocalAdmin(): boolean {
+  return loadLocalUsers().some((u) => u.role === 'admin');
+}
+
+export function getSavedLocalSessionUser(): LocalUserAccount | null {
+  try {
+    const uid = window.localStorage.getItem(KEYS.SESSION_UID);
+    if (!uid) return null;
+    return loadLocalUsers().find((u) => u.uid === uid) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSavedLocalSessionUid(uid: string | null): void {
+  try {
+    if (uid) {
+      window.localStorage.setItem(KEYS.SESSION_UID, uid);
+    } else {
+      window.localStorage.removeItem(KEYS.SESSION_UID);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function createLocalUserAccount(params: {
+  displayName: string;
+  email: string;
+  password: string;
+  role: StaffRole;
+}): Promise<{ created: LocalUserAccount; users: LocalUserAccount[] }> {
+  const cleanEmail = sanitizeString(params.email.toLowerCase(), 160);
+  const cleanName = sanitizeString(params.displayName, 100);
+  if (!cleanEmail || !cleanName || params.password.length < 6) {
+    throw new Error('Completa nombre, correo válido y contraseña de al menos 6 caracteres.');
+  }
+
+  const existing = loadLocalUsers();
+  if (existing.some((u) => u.email.toLowerCase() === cleanEmail)) {
+    throw new Error('Ya existe un usuario registrado con ese correo electrónico.');
+  }
+
+  const passwordHash = await hashPassword(params.password);
+  const created: LocalUserAccount = {
+    uid: createId('usr'),
+    displayName: cleanName,
+    email: cleanEmail,
+    role: params.role,
+    passwordHash,
+    createdAt: makeLocalTimestamp(),
+  };
+  const next = saveLocalUsers([...existing, created]);
+  return { created, users: next };
+}
+
+export async function authenticateLocalUser(
+  email: string,
+  password: string
+): Promise<LocalUserAccount | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  const users = loadLocalUsers();
+  const match = users.find((u) => u.email.toLowerCase() === cleanEmail);
+  if (!match) return null;
+  const hash = await hashPassword(password);
+  if (hash !== match.passwordHash) return null;
+  setSavedLocalSessionUid(match.uid);
+  setSavedLocalMode(true);
+  return match;
+}
+
+export function updateLocalUserRole(uid: string, role: StaffRole): LocalUserAccount[] {
+  const users = loadLocalUsers();
+  const next = users.map((u) => (u.uid === uid ? { ...u, role } : u));
+  return saveLocalUsers(next);
+}
+
+export async function resetLocalUserPassword(
+  uid: string,
+  newPassword: string
+): Promise<LocalUserAccount[]> {
+  if (newPassword.length < 6) {
+    throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+  }
+  const hash = await hashPassword(newPassword);
+  const users = loadLocalUsers();
+  const next = users.map((u) => (u.uid === uid ? { ...u, passwordHash: hash } : u));
+  return saveLocalUsers(next);
+}
+
+export function deleteLocalUser(uid: string): LocalUserAccount[] {
+  const users = loadLocalUsers();
+  return saveLocalUsers(users.filter((u) => u.uid !== uid));
+}
+
+// ── Products ──────────────────────────────────────────────────────────────────
 export function loadLocalProducts(): Product[] {
   try {
     const raw = window.localStorage.getItem(KEYS.PRODUCTS);
@@ -71,7 +214,7 @@ export function loadLocalProducts(): Product[] {
   }
 }
 
-function saveLocalProducts(products: Product[]): Product[] {
+export function saveLocalProducts(products: Product[]): Product[] {
   const serialized: StoredProduct[] = products.map((p) => ({
     id: p.id,
     sku: p.sku,
@@ -96,6 +239,7 @@ export function loadLocalSales(): Sale[] {
     return parsed
       .map((s) => ({
         ...s,
+        documentType: s.documentType || 'Venta',
         createdAt: makeLocalTimestamp(s.createdAtMs || Date.now()),
         ...(s.voidedAtMs ? { voidedAt: makeLocalTimestamp(s.voidedAtMs) } : {}),
       }))
@@ -202,6 +346,52 @@ export function localDeleteProduct(id: string): Product[] {
   return saveLocalProducts(current.filter((p) => p.id !== id));
 }
 
+export function localBulkImportProducts(
+  items: ProductInput[],
+  canEditExistingFields: boolean
+): { products: Product[]; createdCount: number; updatedCount: number } {
+  const current = loadLocalProducts();
+  const bySku = new Map(current.map((p) => [p.sku.toUpperCase(), p]));
+  const now = makeLocalTimestamp();
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  for (const item of items) {
+    const key = item.sku.toUpperCase();
+    const existing = bySku.get(key);
+    if (existing) {
+      if (canEditExistingFields) {
+        bySku.set(key, {
+          ...existing,
+          ...item,
+          stock: Math.trunc(existing.stock) + Math.trunc(item.stock),
+          updatedAt: now,
+        });
+      } else {
+        bySku.set(key, {
+          ...existing,
+          stock: Math.trunc(existing.stock) + Math.trunc(item.stock),
+          updatedAt: now,
+        });
+      }
+      updatedCount += 1;
+    } else {
+      bySku.set(key, {
+        ...item,
+        id: createId('prod'),
+        updatedAt: now,
+      });
+      createdCount += 1;
+    }
+  }
+
+  return {
+    products: saveLocalProducts(Array.from(bySku.values())),
+    createdCount,
+    updatedCount,
+  };
+}
+
 export function localSeedProducts(): Product[] {
   const current = loadLocalProducts();
   if (current.length > 0) return current;
@@ -219,31 +409,36 @@ export function localCompleteSale(draft: SaleDraft): {
   products: Product[];
   sales: Sale[];
 } {
+  const isQuote = draft.documentType === 'Presupuesto';
   const currentProducts = loadLocalProducts();
   const productMap = new Map(currentProducts.map((p) => [p.id, p]));
 
-  for (const item of draft.items) {
-    const prod = productMap.get(item.productId);
-    if (!prod) {
-      throw new Error(`El producto "${item.productName}" ya no existe en inventario.`);
-    }
-    if (prod.stock < item.quantity) {
-      throw new Error(
-        `Stock insuficiente para "${prod.name}". Disponible: ${prod.stock}.`
-      );
+  if (!isQuote) {
+    for (const item of draft.items) {
+      const prod = productMap.get(item.productId);
+      if (!prod) {
+        throw new Error(`El producto "${item.productName}" ya no existe en inventario.`);
+      }
+      if (prod.stock < item.quantity) {
+        throw new Error(
+          `Stock insuficiente para "${prod.name}". Disponible: ${prod.stock}.`
+        );
+      }
     }
   }
 
   const now = makeLocalTimestamp();
-  const nextProducts = currentProducts.map((p) => {
-    const sold = draft.items.find((i) => i.productId === p.id);
-    if (!sold) return p;
-    return {
-      ...p,
-      stock: Math.max(0, Math.trunc(p.stock) - Math.trunc(sold.quantity)),
-      updatedAt: now,
-    };
-  });
+  const nextProducts = isQuote
+    ? currentProducts
+    : currentProducts.map((p) => {
+        const sold = draft.items.find((i) => i.productId === p.id);
+        if (!sold) return p;
+        return {
+          ...p,
+          stock: Math.max(0, Math.trunc(p.stock) - Math.trunc(sold.quantity)),
+          updatedAt: now,
+        };
+      });
 
   const newSale: Sale = {
     ...draft,
@@ -252,7 +447,7 @@ export function localCompleteSale(draft: SaleDraft): {
     createdAt: now,
   };
 
-  const savedProducts = saveLocalProducts(nextProducts);
+  const savedProducts = isQuote ? currentProducts : saveLocalProducts(nextProducts);
   const savedSales = saveLocalSales([newSale, ...loadLocalSales()]);
 
   return {
@@ -269,30 +464,36 @@ export function localVoidSale(
 ): { products: Product[]; sales: Sale[] } {
   const currentSales = loadLocalSales();
   const target = currentSales.find((s) => s.id === saleId);
-  if (!target) throw new Error('La venta seleccionada ya no existe.');
+  if (!target) throw new Error('El documento seleccionado ya no existe.');
   if (target.status !== 'completed') {
-    throw new Error('Esta venta ya fue anulada anteriormente.');
+    throw new Error('Este documento ya fue anulado anteriormente.');
   }
 
+  const isQuote = target.documentType === 'Presupuesto';
   const now = makeLocalTimestamp();
   const currentProducts = loadLocalProducts();
-  const qtyByProduct = new Map<string, number>();
-  for (const item of target.items) {
-    qtyByProduct.set(
-      item.productId,
-      (qtyByProduct.get(item.productId) || 0) + Math.trunc(item.quantity)
-    );
-  }
 
-  const nextProducts = currentProducts.map((p) => {
-    const restoreQty = qtyByProduct.get(p.id);
-    if (!restoreQty) return p;
-    return {
-      ...p,
-      stock: Math.trunc(p.stock) + restoreQty,
-      updatedAt: now,
-    };
-  });
+  let savedProducts = currentProducts;
+  if (!isQuote) {
+    const qtyByProduct = new Map<string, number>();
+    for (const item of target.items) {
+      qtyByProduct.set(
+        item.productId,
+        (qtyByProduct.get(item.productId) || 0) + Math.trunc(item.quantity)
+      );
+    }
+
+    const nextProducts = currentProducts.map((p) => {
+      const restoreQty = qtyByProduct.get(p.id);
+      if (!restoreQty) return p;
+      return {
+        ...p,
+        stock: Math.trunc(p.stock) + restoreQty,
+        updatedAt: now,
+      };
+    });
+    savedProducts = saveLocalProducts(nextProducts);
+  }
 
   const nextSales = currentSales.map((s) =>
     s.id === saleId
@@ -307,7 +508,7 @@ export function localVoidSale(
   );
 
   return {
-    products: saveLocalProducts(nextProducts),
+    products: savedProducts,
     sales: saveLocalSales(nextSales),
   };
 }

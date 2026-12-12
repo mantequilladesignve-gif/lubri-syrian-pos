@@ -1,73 +1,123 @@
 import React, { useState } from 'react';
+import { createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
+import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { AlertCircle, KeyRound, Shield, Trash2, UserPlus, X } from 'lucide-react';
+import { db, getSecondaryAuth, handleFirestoreError, OperationType } from '../firebase';
 import {
-  deleteDoc,
-  doc,
-  runTransaction,
-  serverTimestamp,
-  updateDoc,
-} from 'firebase/firestore';
-import { Check, Shield, Trash2, UserCheck, X } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase';
-import type { AccessRequest, StaffMember, StaffRole } from '../types';
-import { BOOTSTRAPPED_ADMIN_EMAIL, sanitizeString } from '../types';
+  createLocalUserAccount,
+  deleteLocalUser,
+  resetLocalUserPassword,
+  updateLocalUserRole,
+} from '../services/localStore';
+import type { LocalUserAccount, StaffMember, StaffRole, StorageBackendMode } from '../types';
+import { sanitizeString } from '../types';
 
 interface StaffModalProps {
   open: boolean;
   onClose: () => void;
+  storageMode: StorageBackendMode;
+  currentUserId: string;
   staff: StaffMember[];
-  accessRequests: AccessRequest[];
+  localUsers: LocalUserAccount[];
+  onLocalUsersChanged: (next: LocalUserAccount[]) => void;
 }
 
 export const StaffModal: React.FC<StaffModalProps> = ({
   open,
   onClose,
+  storageMode,
+  currentUserId,
   staff,
-  accessRequests,
+  localUsers,
+  onLocalUsersChanged,
 }) => {
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<StaffRole>('cashier');
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<LocalUserAccount | null>(null);
+  const [newPassword, setNewPassword] = useState('');
 
   if (!open) return null;
 
-  const pendingRequests = accessRequests.filter((r) => r.status === 'pending');
+  const activeList = storageMode === 'local' ? localUsers : staff;
 
-  const handleApproveRequest = async (req: AccessRequest, role: StaffRole) => {
-    setBusyId(req.uid);
+  const handleRegisterUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setBusy(true);
+
     try {
-      await runTransaction(db, async (tx) => {
-        tx.set(doc(db, 'staff', req.uid), {
-          uid: req.uid,
-          displayName: sanitizeString(req.displayName, 100),
-          email: sanitizeString(req.email, 160),
+      if (storageMode === 'local') {
+        const { users } = await createLocalUserAccount({
+          displayName,
+          email,
+          password,
           role,
-          createdAt: serverTimestamp(),
         });
-        tx.update(doc(db, 'accessRequests', req.uid), {
-          status: 'approved',
-        });
-      });
+        onLocalUsersChanged(users);
+        setSuccessMsg(`Usuario "${displayName.trim()}" registrado correctamente.`);
+        setDisplayName('');
+        setEmail('');
+        setPassword('');
+        setRole('cashier');
+      } else {
+        const sec = getSecondaryAuth();
+        try {
+          const cred = await createUserWithEmailAndPassword(
+            sec.auth,
+            email.trim(),
+            password
+          );
+          await setDoc(doc(db, 'staff', cred.user.uid), {
+            uid: cred.user.uid,
+            displayName: sanitizeString(displayName, 100),
+            email: sanitizeString(email.trim().toLowerCase(), 160),
+            role,
+            createdAt: serverTimestamp(),
+          });
+          await sendEmailVerification(cred.user);
+          await signOut(sec.auth);
+          setSuccessMsg(`Usuario "${displayName.trim()}" registrado correctamente.`);
+          setDisplayName('');
+          setEmail('');
+          setPassword('');
+          setRole('cashier');
+        } finally {
+          await sec.cleanup();
+        }
+      }
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `staff/${req.uid}`);
+      const code = (err as { code?: string }).code || '';
+      if (code === 'auth/email-already-in-use') {
+        setErrorMsg('Ya existe una cuenta registrada con ese correo electrónico.');
+      } else if (code === 'auth/weak-password') {
+        setErrorMsg('La contraseña debe tener al menos 6 caracteres.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorMsg(
+          'El registro por correo no está habilitado en la configuración del servidor.'
+        );
+      } else {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'No se pudo registrar el usuario.'
+        );
+      }
     } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleRejectRequest = async (req: AccessRequest) => {
-    setBusyId(req.uid);
-    try {
-      await updateDoc(doc(db, 'accessRequests', req.uid), {
-        status: 'rejected',
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `accessRequests/${req.uid}`);
-    } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   };
 
   const handleToggleRole = async (member: StaffMember) => {
-    setBusyId(member.uid);
+    if (member.uid === currentUserId) return;
     const nextRole: StaffRole = member.role === 'admin' ? 'cashier' : 'admin';
+    if (storageMode === 'local') {
+      onLocalUsersChanged(updateLocalUserRole(member.uid, nextRole));
+      return;
+    }
     try {
       await updateDoc(doc(db, 'staff', member.uid), {
         displayName: member.displayName,
@@ -75,31 +125,51 @@ export const StaffModal: React.FC<StaffModalProps> = ({
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `staff/${member.uid}`);
-    } finally {
-      setBusyId(null);
     }
   };
 
-  const handleRemoveStaff = async (member: StaffMember) => {
-    setBusyId(member.uid);
+  const handleDeleteUser = async (member: StaffMember) => {
+    if (member.uid === currentUserId) return;
+    if (storageMode === 'local') {
+      onLocalUsersChanged(deleteLocalUser(member.uid));
+      return;
+    }
     try {
       await deleteDoc(doc(db, 'staff', member.uid));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `staff/${member.uid}`);
-    } finally {
-      setBusyId(null);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setErrorMsg(null);
+    try {
+      const next = await resetLocalUserPassword(resetTarget.uid, newPassword);
+      onLocalUsersChanged(next);
+      setSuccessMsg(`Contraseña actualizada para ${resetTarget.displayName}.`);
+      setResetTarget(null);
+      setNewPassword('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Error al cambiar contraseña.');
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-xl bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
+      <div className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="w-5 h-5 text-[#1E3A8A]" />
-            <h3 className="text-base font-bold text-slate-900">
-              Personal Autorizado · LUBRI SYRIAN
-            </h3>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Gestión de Usuarios · Solo Administrador
+              </h3>
+              <p className="text-xs text-slate-500">
+                Usuario: Ventas y Agregar Inventario · Administrador: Control total, editar y eliminar ítems
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -110,118 +180,205 @@ export const StaffModal: React.FC<StaffModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-          {/* Owner Info */}
-          <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-[#1E3A8A]">Propietario Principal</div>
-              <div className="text-sm font-semibold text-slate-900">
-                {BOOTSTRAPPED_ADMIN_EMAIL}
-              </div>
+        <div className="p-6 space-y-6 max-h-[78vh] overflow-y-auto">
+          {/* Register New User Form (Admin Only) */}
+          <form
+            onSubmit={handleRegisterUser}
+            className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+          >
+            <div className="flex items-center gap-2 text-sm font-bold text-[#1E3A8A]">
+              <UserPlus className="w-4 h-4" />
+              <span>Registrar Nuevo Usuario</span>
             </div>
-            <span className="text-xs font-bold text-[#1E3A8A]">Admin Total</span>
-          </div>
 
-          {/* Pending Requests */}
-          <div>
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-              Solicitudes Pendientes ({pendingRequests.length})
-            </h4>
-            {pendingRequests.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No hay solicitudes pendientes. Cuando un cajero inicie sesión por primera vez, podrá solicitar acceso aquí.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {pendingRequests.map((req) => (
-                  <div
-                    key={req.uid}
-                    className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="text-sm font-bold text-slate-900">{req.displayName}</div>
-                      <div className="text-xs text-slate-600">{req.email}</div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busyId === req.uid}
-                        onClick={() => handleApproveRequest(req, 'cashier')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Cajero
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === req.uid}
-                        onClick={() => handleApproveRequest(req, 'admin')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FACC15] text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-60"
-                      >
-                        <UserCheck className="w-3.5 h-3.5" />
-                        Admin
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === req.uid}
-                        onClick={() => handleRejectRequest(req)}
-                        className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50 cursor-pointer"
-                      >
-                        Rechazar
-                      </button>
-                    </div>
-                  </div>
-                ))}
+            {errorMsg && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
               </div>
             )}
-          </div>
 
-          {/* Active Staff */}
+            {successMsg && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                {successMsg}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nombre completo
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Ej. Luis Martínez"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Correo electrónico
+                </label>
+                <input
+                  type="email"
+                  required
+                  maxLength={160}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="luis@lubrisyrian.com"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Contraseña asignada
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Rol asignado
+                </label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as StaffRole)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                >
+                  <option value="cashier">Usuario (Ventas y Agregar Inventario)</option>
+                  <option value="admin">Administrador (Control Total)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <UserPlus className="w-4 h-4" />
+                {busy ? 'Registrando...' : 'Registrar Usuario'}
+              </button>
+            </div>
+          </form>
+
+          {/* Users List */}
           <div>
             <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">
-              Cajeros y Administradores Activos ({staff.length})
+              Cuentas Registradas ({activeList.length})
             </h4>
-            {staff.length === 0 ? (
+            {activeList.length === 0 ? (
               <p className="text-xs text-slate-500">
-                Aún no has agregado otros miembros al equipo.
+                No hay otros usuarios registrados todavía.
               </p>
             ) : (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-                {staff.map((member) => (
-                  <div
-                    key={member.uid}
-                    className="p-3.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 truncate">
-                        {member.displayName}
+                {activeList.map((member) => {
+                  const isSelf = member.uid === currentUserId;
+                  return (
+                    <div
+                      key={member.uid}
+                      className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 truncate">
+                          {member.displayName} {isSelf ? '(Sesión actual)' : ''}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">{member.email}</div>
                       </div>
-                      <div className="text-xs text-slate-500 truncate">{member.email}</div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isSelf}
+                          onClick={() => handleToggleRole(member)}
+                          className={`px-2.5 py-1 rounded-md border text-xs font-semibold cursor-pointer disabled:opacity-60 ${
+                            member.role === 'admin'
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
+                          title={isSelf ? 'Tu rol actual' : 'Clic para cambiar rol'}
+                        >
+                          {member.role === 'admin' ? 'Administrador' : 'Usuario'}
+                        </button>
+
+                        {storageMode === 'local' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(member as LocalUserAccount);
+                              setNewPassword('');
+                            }}
+                            className="p-1.5 rounded-md text-slate-500 hover:text-[#1E3A8A] hover:bg-slate-100 cursor-pointer"
+                            title="Cambiar contraseña"
+                          >
+                            <KeyRound className="w-4 h-4" />
+                          </button>
+                        )}
+
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(member)}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                            title="Eliminar usuario"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busyId === member.uid}
-                        onClick={() => handleToggleRole(member)}
-                        className="px-2.5 py-1 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        {member.role === 'admin' ? 'Admin' : 'Cajero'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === member.uid}
-                        onClick={() => handleRemoveStaff(member)}
-                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                        title="Revocar acceso"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
+
+          {resetTarget && (
+            <form
+              onSubmit={handleResetPasswordSubmit}
+              className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3"
+            >
+              <div className="text-xs font-bold text-slate-900">
+                Cambiar contraseña para {resetTarget.displayName}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nueva contraseña (mín. 6 caracteres)"
+                  className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-2 rounded-lg bg-[#1E3A8A] text-white text-xs font-bold cursor-pointer"
+                >
+                  Guardar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

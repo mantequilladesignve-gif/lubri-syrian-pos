@@ -2,7 +2,7 @@
   "entities": {
     "Product": {
       "title": "Product",
-      "description": "Motorcycle parts and lubricants inventory item for LUBRI SYRIAN.",
+      "description": "Motorcycle parts, accessories, batteries, helmets, tires and lubricants inventory item for LUBRI SYRIAN.",
       "type": "object",
       "properties": {
         "sku": {
@@ -22,10 +22,14 @@
           "type": "string",
           "enum": [
             "Aceites",
+            "Cascos",
+            "Cauchos",
+            "Baterías",
+            "Accesorios",
+            "Repuestos",
             "Filtros",
             "Frenos",
             "Kit de Arrastre",
-            "Cauchos",
             "Eléctrico",
             "Otros"
           ],
@@ -73,18 +77,23 @@
     },
     "Sale": {
       "title": "Sale",
-      "description": "Completed or voided point-of-sale transaction.",
+      "description": "POS sale, delivery note (Nota de Entrega), or quote (Presupuesto).",
       "type": "object",
       "properties": {
         "receiptNumber": {
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
-          "description": "Human-readable receipt number"
+          "description": "Human-readable document number"
+        },
+        "documentType": {
+          "type": "string",
+          "enum": ["Venta", "Nota de Entrega", "Presupuesto"],
+          "description": "Document type issued at POS"
         },
         "items": {
           "type": "array",
-          "description": "Line items sold (1 to 100 items)"
+          "description": "Line items (1 to 100 items)"
         },
         "totalUsd": {
           "type": "number",
@@ -92,7 +101,7 @@
         },
         "bcvRateUsed": {
           "type": "number",
-          "description": "BCV exchange rate applied at checkout"
+          "description": "Exchange rate applied at checkout"
         },
         "rateSource": {
           "type": "string",
@@ -143,14 +152,14 @@
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of sale creation"
+          "description": "Server timestamp of document creation"
         },
         "userId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the authenticated user who recorded the sale"
+          "description": "UID of the authenticated user who recorded the document"
         },
         "cashierName": {
           "type": "string",
@@ -178,6 +187,7 @@
       },
       "required": [
         "receiptNumber",
+        "documentType",
         "items",
         "totalUsd",
         "bcvRateUsed",
@@ -194,7 +204,7 @@
     },
     "ExchangeRateConfig": {
       "title": "ExchangeRateConfig",
-      "description": "Active BCV / Manual exchange rate configuration synchronized in real time.",
+      "description": "Active exchange rate configuration synchronized in real time.",
       "type": "object",
       "properties": {
         "currentRate": {
@@ -208,7 +218,7 @@
         },
         "lastAutoRate": {
           "type": "number",
-          "description": "Last fetched BCV official rate"
+          "description": "Last fetched official rate"
         },
         "lastUpdatedAt": {
           "type": "string",
@@ -241,7 +251,7 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID"
+          "description": "User UID"
         },
         "displayName": {
           "type": "string",
@@ -253,7 +263,7 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 160,
-          "description": "Verified email address"
+          "description": "Email address"
         },
         "role": {
           "type": "string",
@@ -270,7 +280,7 @@
     },
     "AccessRequest": {
       "title": "AccessRequest",
-      "description": "Pending access request submitted by a signed-in user for owner approval.",
+      "description": "Pending access request submitted by an authenticated user for owner approval.",
       "type": "object",
       "properties": {
         "uid": {
@@ -313,19 +323,19 @@
     },
     "/sales/{saleId}": {
       "schema": { "$ref": "#/entities/Sale" },
-      "description": "POS sale transactions with BCV rate snapshot and voiding support."
+      "description": "POS sale, delivery note, and quote transactions."
     },
     "/exchangeRateConfig/{configId}": {
       "schema": { "$ref": "#/entities/ExchangeRateConfig" },
-      "description": "Global BCV/manual exchange rate configuration document (id: bcv)."
+      "description": "Global exchange rate configuration document (id: bcv)."
     },
     "/staff/{staffId}": {
       "schema": { "$ref": "#/entities/StaffMember" },
-      "description": "Authorized staff members (admins and cashiers)."
+      "description": "Authorized staff members (admins and users)."
     },
     "/accessRequests/{requestId}": {
       "schema": { "$ref": "#/entities/AccessRequest" },
-      "description": "Access requests from authenticated users awaiting store owner approval."
+      "description": "Access requests from authenticated users awaiting store admin approval."
     }
   }
 }
