@@ -233,8 +233,10 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Control de Inventario</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+            Control de Inventario
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             {counts.total} productos · {counts.low} con stock bajo · {counts.out} agotados
             {!isAdmin && ' · Rol Usuario (Agregar productos y existencias)'}
           </p>
@@ -251,29 +253,29 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
           <button
             type="button"
             onClick={downloadEmptyInventoryTemplate}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             title="Descargar plantilla vacía en formato Excel (.xlsx)"
           >
-            <FileSpreadsheet className="w-4 h-4 text-[#1E3A8A]" />
+            <FileSpreadsheet className="w-4 h-4 text-[#1E3A8A] dark:text-[#38BDF8]" />
             Plantilla (.xlsx)
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             title="Cargar productos de forma masiva desde Excel (.xlsx)"
           >
-            <Upload className="w-4 h-4 text-[#1E3A8A]" />
+            <Upload className="w-4 h-4 text-[#1E3A8A] dark:text-[#38BDF8]" />
             Importar (.xlsx)
           </button>
           <button
             type="button"
             disabled={products.length === 0}
             onClick={() => exportInventoryToExcel(products)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
             title="Exportar todo el inventario lleno en Excel (.xlsx)"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
             Exportar (.xlsx)
           </button>
           <button
@@ -288,7 +290,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
       </div>
 
       {importFeedback && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-3">
+        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             {importFeedback}
@@ -296,14 +298,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
           <button
             type="button"
             onClick={() => setImportFeedback(null)}
-            className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+            className="text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -311,14 +313,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filtrar por SKU, nombre o marca..."
-            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
           />
         </div>
 
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value as 'Todas' | ProductCategory)}
-          className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
         >
           <option value="Todas">Todas las categorías</option>
           {PRODUCT_CATEGORIES.map((cat) => (
@@ -328,12 +330,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
           ))}
         </select>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
           <button
             type="button"
             onClick={() => setStockFilter('all')}
             className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
-              stockFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              stockFilter === 'all'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
             }`}
           >
             Todos
@@ -342,7 +346,9 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
             type="button"
             onClick={() => setStockFilter('low')}
             className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
-              stockFilter === 'low' ? 'bg-[#FACC15] text-slate-900 shadow-xs' : 'text-slate-600'
+              stockFilter === 'low'
+                ? 'bg-[#FACC15] text-slate-900 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
             }`}
           >
             Stock Bajo ({counts.low})
@@ -351,7 +357,9 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
             type="button"
             onClick={() => setStockFilter('out')}
             className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
-              stockFilter === 'out' ? 'bg-red-600 text-white shadow-xs' : 'text-slate-600'
+              stockFilter === 'out'
+                ? 'bg-red-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
             }`}
           >
             Agotado ({counts.out})
@@ -359,11 +367,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300">
                 <th className="py-3 px-4">SKU</th>
                 <th className="py-3 px-4">Producto / Marca</th>
                 <th className="py-3 px-4">Categoría</th>
@@ -375,18 +383,18 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 <th className="py-3 px-4 text-right">Ingreso Rápido y Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i}>
                     <td colSpan={9} className="py-4 px-4">
-                      <div className="h-4 bg-slate-100 rounded animate-pulse" />
+                      <div className="h-4 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
                     </td>
                   </tr>
                 ))
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
+                  <td colSpan={9} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     {products.length === 0
                       ? 'Crea tu primer producto con "Nuevo Producto" o importa una plantilla Excel (.xlsx).'
                       : 'No hay productos para mostrar con los filtros actuales.'}
@@ -397,42 +405,51 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                   const isOut = product.stock === 0;
                   const isLow = product.stock > 0 && product.stock <= product.minStock;
                   return (
-                    <tr key={product.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">
+                    <tr
+                      key={product.id}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {product.sku}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{product.name}</div>
-                        <div className="text-xs text-slate-500">{product.brand}</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {product.name}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {product.brand}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
+                      <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {product.category}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {formatUsd(product.costUsd)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#1E3A8A] whitespace-nowrap">
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#1E3A8A] dark:text-[#38BDF8] whitespace-nowrap">
                         {formatUsd(product.priceUsd)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-600 whitespace-nowrap">
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {formatBs(roundMoney(product.priceUsd * activeRate))}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap">
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">
                         {product.stock}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         {isOut ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 dark:text-red-400">
                             <AlertTriangle className="w-3.5 h-3.5" />
                             Agotado
                           </span>
                         ) : isLow ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-400">
                             <AlertTriangle className="w-3.5 h-3.5" />
                             Stock bajo (mín {product.minStock})
                           </span>
                         ) : (
-                          <span className="text-xs font-semibold text-emerald-700">Óptimo</span>
+                          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                            Óptimo
+                          </span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -440,7 +457,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                           <button
                             type="button"
                             onClick={() => onQuickRestock(product, 1)}
-                            className="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#1E3A8A] font-mono text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-[#1E3A8A] dark:text-[#38BDF8] font-mono text-xs font-bold cursor-pointer"
                             title="Sumar 1 unidad a la existencia"
                           >
                             +1
@@ -448,7 +465,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                           <button
                             type="button"
                             onClick={() => onQuickRestock(product, 5)}
-                            className="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#1E3A8A] font-mono text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-[#1E3A8A] dark:text-[#38BDF8] font-mono text-xs font-bold cursor-pointer"
                             title="Sumar 5 unidades a la existencia"
                           >
                             +5
@@ -459,7 +476,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                               setCustomRestockTarget(product);
                               setRestockQty('10');
                             }}
-                            className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                            className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
                           >
                             + Stock
                           </button>
@@ -468,7 +485,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openEditModal(product)}
-                                className="p-1.5 rounded-md text-slate-500 hover:text-[#1E3A8A] hover:bg-slate-100 cursor-pointer"
+                                className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-[#1E3A8A] dark:hover:text-[#38BDF8] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                 title="Modificar ítem (Solo Administrador)"
                               >
                                 <Edit3 className="w-4 h-4" />
@@ -476,7 +493,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(product)}
-                                className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                                className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                                 title="Eliminar ítem (Solo Administrador)"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -496,16 +513,16 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
       {/* Add / Edit Product Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
-            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden my-auto">
+            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {editingProduct ? 'Modificar Producto (Administrador)' : 'Crear Producto por Existencia'}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -513,14 +530,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
             <form onSubmit={handleSaveProduct} className="p-6 space-y-4">
               {formError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
+                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs">
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     SKU / Código
                   </label>
                   <input
@@ -530,11 +547,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     value={formState.sku}
                     onChange={(e) => setFormState({ ...formState, sku: e.target.value })}
                     placeholder="Ej. ACE-MOT-7100"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Rubro / Categoría
                   </label>
                   <select
@@ -542,7 +559,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     onChange={(e) =>
                       setFormState({ ...formState, category: e.target.value as ProductCategory })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   >
                     {PRODUCT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -555,7 +572,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Nombre del Producto
                   </label>
                   <input
@@ -564,12 +581,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     maxLength={160}
                     value={formState.name}
                     onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                    placeholder="Ej. Aceite 20W-50 / Casco Integral / Batería 12V"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    placeholder="Ej. Aceite 20W-50 / Casco Integral / Tanque / Rin"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Marca</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Marca
+                  </label>
                   <input
                     type="text"
                     required
@@ -577,14 +596,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     value={formState.brand}
                     onChange={(e) => setFormState({ ...formState, brand: e.target.value })}
                     placeholder="Ej. Motul"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Costo ($)
                   </label>
                   <input
@@ -596,11 +615,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     onChange={(e) =>
                       setFormState({ ...formState, costUsd: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Precio ($)
                   </label>
                   <input
@@ -612,11 +631,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     onChange={(e) =>
                       setFormState({ ...formState, priceUsd: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Existencia
                   </label>
                   <input
@@ -628,11 +647,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     onChange={(e) =>
                       setFormState({ ...formState, stock: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Stock Mín.
                   </label>
                   <input
@@ -644,7 +663,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                     onChange={(e) =>
                       setFormState({ ...formState, minStock: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
               </div>
@@ -653,14 +672,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Guardando...' : editingProduct ? 'Guardar Cambios' : 'Crear Producto'}
                 </button>
@@ -672,13 +691,17 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
       {/* Custom Restock Modal */}
       {customRestockTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6">
-            <h3 className="text-base font-bold text-slate-900">Ingreso de Existencia</h3>
-            <p className="mt-1 text-xs text-slate-600">{customRestockTarget.name}</p>
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl p-6">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Ingreso de Existencia
+            </h3>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              {customRestockTarget.name}
+            </p>
             <form onSubmit={handleCustomRestockSubmit} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Unidades recibidas a sumar (Actual: {customRestockTarget.stock})
                 </label>
                 <input
@@ -688,14 +711,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                   required
                   value={restockQty}
                   onChange={(e) => setRestockQty(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                 />
               </div>
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setCustomRestockTarget(null)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -713,17 +736,19 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
       {/* Admin Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6">
-            <h3 className="text-base font-bold text-red-900">Eliminar Ítem de Inventario</h3>
-            <p className="mt-2 text-sm text-slate-700">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl p-6">
+            <h3 className="text-base font-bold text-red-900 dark:text-red-400">
+              Eliminar Ítem de Inventario
+            </h3>
+            <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
               ¿Confirmas eliminar <span className="font-semibold">{deleteTarget.name}</span> ({deleteTarget.sku})? Esta acción solo está permitida para el Administrador.
             </p>
             <div className="mt-5 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
               >
                 Cancelar
               </button>
@@ -742,32 +767,35 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
       {/* Bulk Excel Import Preview Modal */}
       {importPreview && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden my-auto">
-            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden my-auto">
+            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Importación Masiva (.xlsx)
               </h3>
               <button
                 type="button"
                 onClick={() => setImportPreview(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-6 space-y-4">
-              <div className="text-xs text-slate-600">
-                Archivo: <span className="font-mono font-bold text-slate-900">{importPreview.fileName}</span>
+              <div className="text-xs text-slate-600 dark:text-slate-400">
+                Archivo:{' '}
+                <span className="font-mono font-bold text-slate-900 dark:text-white">
+                  {importPreview.fileName}
+                </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-sm text-[#1E3A8A] font-semibold">
+              <div className="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sm text-[#1E3A8A] dark:text-[#38BDF8] font-semibold">
                 {importPreview.items.length} fila(s) válidas listas para ingresar al inventario.
               </div>
 
               {importPreview.errors.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1 max-h-36 overflow-y-auto">
+                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1 max-h-36 overflow-y-auto">
                   <div className="font-bold">
                     {importPreview.errors.length} fila(s) omitidas por errores:
                   </div>
@@ -777,7 +805,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 </div>
               )}
 
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Los SKU nuevos se crearán en el inventario; los SKU existentes sumarán las unidades indicadas en la columna Stock.
               </p>
 
@@ -785,7 +813,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => setImportPreview(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>

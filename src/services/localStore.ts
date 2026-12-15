@@ -6,8 +6,9 @@ import type {
   Sale,
   SaleDraft,
   StaffRole,
+  ThemeMode,
 } from '../types';
-import { makeLocalTimestamp, sanitizeString } from '../types';
+import { makeLocalTimestamp, sanitizeString, STORE_RIF } from '../types';
 import { SAMPLE_MOTO_PRODUCTS } from './seedData';
 
 const KEYS = {
@@ -17,6 +18,7 @@ const KEYS = {
   RATE: 'lubri_syrian_rate_v1',
   USERS: 'lubri_syrian_users_v1',
   SESSION_UID: 'lubri_syrian_session_uid_v1',
+  THEME: 'lubri_syrian_theme_v1',
 } as const;
 
 interface StoredProduct extends Omit<Product, 'updatedAt'> {
@@ -74,6 +76,22 @@ export function setSavedLocalMode(enabled: boolean): void {
   }
 }
 
+export function getSavedTheme(): ThemeMode {
+  try {
+    return window.localStorage.getItem(KEYS.THEME) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+export function setSavedTheme(theme: ThemeMode): void {
+  try {
+    window.localStorage.setItem(KEYS.THEME, theme);
+  } catch {
+    // ignore
+  }
+}
+
 // ── Local User Accounts (Admin-managed) ───────────────────────────────────────
 export function loadLocalUsers(): LocalUserAccount[] {
   try {
@@ -96,6 +114,7 @@ function saveLocalUsers(users: LocalUserAccount[]): LocalUserAccount[] {
     email: u.email,
     role: u.role,
     passwordHash: u.passwordHash,
+    ...(u.recoveryPinHash ? { recoveryPinHash: u.recoveryPinHash } : {}),
     createdAtMs: u.createdAt ? u.createdAt.toMillis() : Date.now(),
   }));
   window.localStorage.setItem(KEYS.USERS, JSON.stringify(serialized));
@@ -133,6 +152,7 @@ export async function createLocalUserAccount(params: {
   email: string;
   password: string;
   role: StaffRole;
+  recoveryPin?: string;
 }): Promise<{ created: LocalUserAccount; users: LocalUserAccount[] }> {
   const cleanEmail = sanitizeString(params.email.toLowerCase(), 160);
   const cleanName = sanitizeString(params.displayName, 100);
@@ -146,16 +166,78 @@ export async function createLocalUserAccount(params: {
   }
 
   const passwordHash = await hashPassword(params.password);
+  const cleanPin = params.recoveryPin ? params.recoveryPin.trim() : '';
+  const recoveryPinHash = cleanPin ? await hashPassword(cleanPin) : undefined;
   const created: LocalUserAccount = {
     uid: createId('usr'),
     displayName: cleanName,
     email: cleanEmail,
     role: params.role,
     passwordHash,
+    ...(recoveryPinHash ? { recoveryPinHash } : {}),
     createdAt: makeLocalTimestamp(),
   };
   const next = saveLocalUsers([...existing, created]);
   return { created, users: next };
+}
+
+export function isLocalAdminEmail(email: string): boolean {
+  const clean = email.trim().toLowerCase();
+  if (!clean) return false;
+  return loadLocalUsers().some((u) => u.role === 'admin' && u.email.toLowerCase() === clean);
+}
+
+export async function updateLocalAdminRecoveryPin(
+  uid: string,
+  pin: string
+): Promise<LocalUserAccount[]> {
+  const cleanPin = pin.trim();
+  if (cleanPin.length < 4) {
+    throw new Error('El código de recuperación debe tener al menos 4 caracteres.');
+  }
+  const pinHash = await hashPassword(cleanPin);
+  const users = loadLocalUsers();
+  const next = users.map((u) => (u.uid === uid ? { ...u, recoveryPinHash: pinHash } : u));
+  return saveLocalUsers(next);
+}
+
+export async function recoverLocalAdminPassword(params: {
+  email: string;
+  verificationKey: string;
+  newPassword: string;
+}): Promise<LocalUserAccount> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanKey = params.verificationKey.trim();
+  if (!cleanEmail || !cleanKey) {
+    throw new Error('Ingresa el correo del Administrador y el código de verificación.');
+  }
+  if (params.newPassword.length < 6) {
+    throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+  }
+
+  const users = loadLocalUsers();
+  const admin = users.find((u) => u.role === 'admin' && u.email.toLowerCase() === cleanEmail);
+  if (!admin) {
+    throw new Error('No se encontró una cuenta de Administrador local con ese correo.');
+  }
+
+  if (admin.recoveryPinHash) {
+    const providedHash = await hashPassword(cleanKey);
+    if (providedHash !== admin.recoveryPinHash) {
+      throw new Error('El código de recuperación del Administrador es incorrecto.');
+    }
+  } else {
+    const normProvided = cleanKey.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const normRif = STORE_RIF.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (normProvided !== normRif) {
+      throw new Error('Verifica el RIF oficial del negocio (J-29768741-6) para continuar.');
+    }
+  }
+
+  const nextPasswordHash = await hashPassword(params.newPassword);
+  const updatedAdmin: LocalUserAccount = { ...admin, passwordHash: nextPasswordHash };
+  saveLocalUsers(users.map((u) => (u.uid === admin.uid ? updatedAdmin : u)));
+  return updatedAdmin;
 }
 
 export async function authenticateLocalUser(

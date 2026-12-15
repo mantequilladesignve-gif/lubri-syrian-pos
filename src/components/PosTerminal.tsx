@@ -292,7 +292,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <section className="lg:col-span-7 xl:col-span-8 space-y-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -300,7 +300,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar producto por nombre, SKU, marca o categoría..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-300 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:border-[#1E3A8A]"
+              className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-sm bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:border-[#1E3A8A]"
             />
           </div>
 
@@ -308,10 +308,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             <button
               type="button"
               onClick={() => setSelectedCategory('Todas')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 selectedCategory === 'Todas'
-                  ? 'bg-[#1E3A8A] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-[#1E3A8A] text-[#FACC15]'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               Todas
@@ -321,10 +321,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   selectedCategory === cat
-                    ? 'bg-[#1E3A8A] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-[#1E3A8A] text-[#FACC15]'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {cat}
@@ -338,22 +338,22 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="h-36 bg-white border border-slate-200 rounded-xl p-4 animate-pulse"
+                className="h-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 animate-pulse"
               >
-                <div className="h-3 w-20 bg-slate-200 rounded" />
-                <div className="mt-3 h-4 w-3/4 bg-slate-200 rounded" />
-                <div className="mt-6 h-6 w-1/3 bg-slate-200 rounded" />
+                <div className="h-3 w-20 bg-slate-200 dark:bg-slate-700 rounded" />
+                <div className="mt-3 h-4 w-3/4 bg-slate-200 dark:bg-slate-700 rounded" />
+                <div className="mt-6 h-6 w-1/3 bg-slate-200 dark:bg-slate-700 rounded" />
               </div>
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-            <PackageOpen className="w-10 h-10 text-[#1E3A8A] mx-auto" />
-            <h3 className="mt-3 text-base font-bold text-slate-900">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
+            <PackageOpen className="w-10 h-10 text-[#1E3A8A] dark:text-[#38BDF8] mx-auto" />
+            <h3 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
               Aún no hay productos registrados en el inventario
             </h3>
-            <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
-              Crea tus productos por existencia (Aceites, Cascos, Cauchos, Baterías, Accesorios, Repuestos) o importa tu archivo Excel (.xlsx) desde Inventario.
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+              Crea tus productos por existencia (Aceites, Cascos, Cauchos, Baterías, Tanques, Rines, Asientos, Bicicletas, Scooter, Accesorios, Repuestos) o importa tu archivo Excel (.xlsx) desde Inventario.
             </p>
             <button
               type="button"
@@ -365,7 +365,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             </button>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-sm text-slate-500 dark:text-slate-400">
             No se encontraron productos que coincidan con tu búsqueda.
           </div>
         ) : (
@@ -382,52 +382,54 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="button"
                   disabled={isOut || remaining === 0}
                   onClick={() => addToCart(product)}
-                  className={`group text-left bg-white border rounded-xl p-4 transition-all flex flex-col justify-between min-h-[144px] ${
+                  className={`group text-left bg-white dark:bg-slate-900 border rounded-xl p-4 transition-all flex flex-col justify-between min-h-[144px] ${
                     isOut
-                      ? 'border-slate-200 opacity-60 cursor-not-allowed bg-slate-50'
+                      ? 'border-slate-200 dark:border-slate-800 opacity-60 cursor-not-allowed bg-slate-50 dark:bg-slate-900/50'
                       : inCartQty > 0
-                        ? 'border-[#1E3A8A] ring-1 ring-[#38BDF8] cursor-pointer hover:bg-sky-50/30'
-                        : 'border-slate-200 hover:border-[#38BDF8] cursor-pointer'
+                        ? 'border-[#1E3A8A] dark:border-[#38BDF8] ring-1 ring-[#38BDF8] cursor-pointer hover:bg-sky-50/30 dark:hover:bg-slate-800'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-[#38BDF8] dark:hover:border-[#38BDF8] cursor-pointer'
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                       <span className="truncate">
                         {product.brand} · {product.category}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                      <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
                         {product.sku}
                       </span>
                     </div>
-                    <h3 className="mt-1.5 text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                    <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
                       {product.name}
                     </h3>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-end justify-between gap-2">
+                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-end justify-between gap-2">
                     <div>
-                      <div className="font-mono tabular-nums text-lg font-extrabold text-[#1E3A8A] leading-none">
+                      <div className="font-mono tabular-nums text-lg font-extrabold text-[#1E3A8A] dark:text-[#38BDF8] leading-none">
                         {formatUsd(product.priceUsd)}
                       </div>
-                      <div className="mt-1 font-mono tabular-nums text-xs text-slate-500">
+                      <div className="mt-1 font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
                         {formatBs(roundMoney(product.priceUsd * activeRate))}
                       </div>
                     </div>
 
                     <div className="text-right">
                       {product.stock <= 0 ? (
-                        <span className="text-xs font-bold text-red-700">Agotado</span>
+                        <span className="text-xs font-bold text-red-700 dark:text-red-400">
+                          Agotado
+                        </span>
                       ) : isLow ? (
-                        <span className="text-xs font-bold text-amber-700">
+                        <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
                           Stock bajo: {product.stock}
                         </span>
                       ) : (
-                        <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                           Disp: {product.stock}
                         </span>
                       )}
                       {inCartQty > 0 && (
-                        <div className="mt-0.5 text-[11px] font-bold text-[#1E3A8A] tabular-nums">
+                        <div className="mt-0.5 text-[11px] font-bold text-[#1E3A8A] dark:text-[#FACC15] tabular-nums">
                           En carrito: {inCartQty}
                         </div>
                       )}
@@ -440,7 +442,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         )}
       </section>
 
-      <aside className="lg:col-span-5 xl:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden lg:sticky lg:top-20">
+      <aside className="lg:col-span-5 xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden lg:sticky lg:top-20">
         <div className="px-5 py-4 bg-[#1E3A8A] text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShoppingCart className="w-5 h-5 text-[#FACC15]" />
@@ -459,10 +461,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
         {/* Document Type Selector: Venta | Nota de Entrega | Presupuesto */}
         <div className="px-4 pt-4 pb-2">
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
             Tipo de Documento
           </label>
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
             {DOCUMENT_TYPES.map((docType) => (
               <button
                 key={docType}
@@ -473,8 +475,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 }}
                 className={`py-2 px-2 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   documentType === docType
-                    ? 'bg-[#1E3A8A] text-white shadow-xs'
-                    : 'text-slate-700 hover:text-slate-900'
+                    ? 'bg-[#1E3A8A] text-[#FACC15] shadow-xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {docType}
@@ -482,25 +484,25 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             ))}
           </div>
           {isQuote && (
-            <p className="mt-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+            <p className="mt-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-md px-2.5 py-1.5">
               Modo Presupuesto: genera el documento para imprimir sin descontar inventario.
             </p>
           )}
         </div>
 
-        <div className="p-4 max-h-[260px] overflow-y-auto divide-y divide-slate-100">
+        <div className="p-4 max-h-[260px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
           {cart.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-500">
+            <div className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
               Selecciona productos del catálogo para iniciar.
             </div>
           ) : (
             cart.map((entry) => (
               <div key={entry.product.id} className="py-3 first:pt-0 last:pb-0 flex items-start gap-3">
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-slate-900 leading-snug truncate">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug truncate">
                     {entry.product.name}
                   </div>
-                  <div className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
+                  <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     {formatUsd(entry.product.priceUsd)} c/u · Stock {entry.product.stock}
                   </div>
                 </div>
@@ -509,19 +511,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   <button
                     type="button"
                     onClick={() => updateCartQty(entry.product.id, -1)}
-                    className="w-7 h-7 rounded-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     aria-label="Restar unidad"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span className="w-7 text-center font-mono text-sm font-bold tabular-nums">
+                  <span className="w-7 text-center font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-white">
                     {entry.quantity}
                   </span>
                   <button
                     type="button"
                     disabled={!isQuote && entry.quantity >= entry.product.stock}
                     onClick={() => updateCartQty(entry.product.id, 1)}
-                    className="w-7 h-7 rounded-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                    className="w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                     aria-label="Sumar unidad"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -529,7 +531,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   <button
                     type="button"
                     onClick={() => removeFromCart(entry.product.id)}
-                    className="ml-1 p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                    className="ml-1 p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                     aria-label="Eliminar producto"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -540,22 +542,22 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           )}
         </div>
 
-        <div className="px-5 py-4 bg-slate-50 border-t border-b border-slate-200 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="px-5 py-4 bg-slate-50 dark:bg-slate-800/70 border-t border-b border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>Tasa Manual aplicada</span>
             <span className="font-mono font-semibold tabular-nums">
               {formatBs(activeRate)}
             </span>
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-sm font-bold text-slate-700">Total USD</span>
-            <span className="font-mono text-2xl font-extrabold text-[#1E3A8A] tabular-nums">
+            <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Total USD</span>
+            <span className="font-mono text-2xl font-extrabold text-[#1E3A8A] dark:text-[#38BDF8] tabular-nums">
               {formatUsd(totalUsd)}
             </span>
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-sm font-bold text-slate-700">Total en Bs.</span>
-            <span className="font-mono text-xl font-extrabold text-slate-900 tabular-nums">
+            <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Total en Bs.</span>
+            <span className="font-mono text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">
               {formatBs(totalBs)}
             </span>
           </div>
@@ -565,7 +567,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           {!isQuote && (
             <>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
                   Método de Pago
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5">
@@ -582,8 +584,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       }}
                       className={`py-2 px-2.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                         paymentMethod === method
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-[#38BDF8]'
+                          ? 'bg-[#1E3A8A] text-[#FACC15] border-[#1E3A8A]'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#38BDF8]'
                       }`}
                     >
                       {method}
@@ -593,8 +595,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               </div>
 
               {(paymentMethod === 'Efectivo USD' || paymentMethod === 'Efectivo Bs.') && (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <label className="block text-xs font-semibold text-slate-700">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Efectivo recibido ({paymentMethod === 'Efectivo USD' ? 'USD $' : 'Bs.'})
                   </label>
                   <input
@@ -606,10 +608,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     placeholder={
                       paymentMethod === 'Efectivo USD' ? String(totalUsd) : String(totalBs)
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                   {paymentComputation.changeAmount > 0 && (
-                    <div className="flex items-center justify-between text-xs font-bold text-emerald-700 pt-1">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400 pt-1">
                       <span>Vuelto a entregar:</span>
                       <span className="font-mono tabular-nums">
                         {paymentMethod === 'Efectivo USD'
@@ -619,7 +621,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     </div>
                   )}
                   {(paymentComputation.shortfallUsd > 0 || paymentComputation.shortfallBs > 0) && (
-                    <div className="flex items-center justify-between text-xs font-semibold text-amber-700 pt-1">
+                    <div className="flex items-center justify-between text-xs font-semibold text-amber-700 dark:text-amber-300 pt-1">
                       <span>Falta por cubrir:</span>
                       <span className="font-mono tabular-nums">
                         {paymentMethod === 'Efectivo USD'
@@ -632,10 +634,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               )}
 
               {paymentMethod === 'Mixto' && (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         Abono en USD ($)
                       </label>
                       <input
@@ -645,11 +647,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         value={mixUsdInput}
                         onChange={(e) => setMixUsdInput(e.target.value)}
                         placeholder="0.00"
-                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         Abono en Bs.
                       </label>
                       <input
@@ -659,27 +661,27 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         value={mixBsInput}
                         onChange={(e) => setMixBsInput(e.target.value)}
                         placeholder="0.00"
-                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                       />
                     </div>
                   </div>
 
                   {paymentComputation.shortfallBs > 0 ? (
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-amber-800 font-semibold">
+                      <span className="text-amber-800 dark:text-amber-300 font-semibold">
                         Restante: {formatBs(paymentComputation.shortfallBs)}
                       </span>
                       <button
                         type="button"
                         onClick={() => setMixBsInput(String(paymentComputation.shortfallBs))}
-                        className="text-xs font-bold text-[#1E3A8A] hover:underline cursor-pointer"
+                        className="text-xs font-bold text-[#1E3A8A] dark:text-[#38BDF8] hover:underline cursor-pointer"
                       >
                         Completar en Bs.
                       </button>
                     </div>
                   ) : (
                     cart.length > 0 && (
-                      <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
+                      <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
                         <span className="inline-flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Monto cubierto
@@ -697,7 +699,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
               {(paymentMethod === 'Pago Móvil' || paymentMethod === 'Punto de Venta') && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Nro. Referencia (opcional)
                   </label>
                   <input
@@ -706,7 +708,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     value={paymentRef}
                     onChange={(e) => setPaymentRef(e.target.value)}
                     placeholder="Últimos dígitos de operación"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>
               )}
@@ -714,7 +716,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           )}
 
           {checkoutError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{checkoutError}</span>
             </div>

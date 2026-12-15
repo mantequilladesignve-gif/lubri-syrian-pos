@@ -29,6 +29,7 @@ import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   exportLocalBackupJson,
   getSavedLocalSessionUser,
+  getSavedTheme,
   loadLocalProducts,
   loadLocalRateConfig,
   loadLocalSales,
@@ -43,6 +44,7 @@ import {
   saveLocalRateConfig,
   setSavedLocalMode,
   setSavedLocalSessionUid,
+  setSavedTheme,
 } from './services/localStore';
 import type {
   ExchangeRateConfig,
@@ -54,10 +56,12 @@ import type {
   SaleDraft,
   StaffMember,
   StorageBackendMode,
+  ThemeMode,
 } from './types';
-import { BOOTSTRAPPED_ADMIN_EMAIL, makeLocalTimestamp } from './types';
+import { APP_VERSION, BOOTSTRAPPED_ADMIN_EMAIL, makeLocalTimestamp } from './types';
 
 function MainApp() {
+  const [theme, setTheme] = useState<ThemeMode>(() => getSavedTheme());
   const [localUser, setLocalUser] = useState<LocalUserAccount | null>(() =>
     getSavedLocalSessionUser()
   );
@@ -92,6 +96,15 @@ function MainApp() {
   const didInitRateRef = useRef(false);
 
   const storageMode: StorageBackendMode = localUser ? 'local' : 'firebase';
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    setSavedTheme(theme);
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
 
   // 1. Cloud Auth Listener
   useEffect(() => {
@@ -576,6 +589,8 @@ function MainApp() {
         isFirebaseAuthorized={isFirebaseAuthorized}
         checkingAccess={checkingAccess}
         onLocalLoginSuccess={handleLocalLoginSuccess}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
     );
   }
@@ -592,7 +607,7 @@ function MainApp() {
     storageMode === 'local' ? localUser?.uid || 'local-user' : firebaseUser?.uid || 'unknown';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -606,9 +621,11 @@ function MainApp() {
         onExportLocalBackup={handleExportLocalBackup}
         userName={cashierDisplayName}
         onSignOut={handleSignOut}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
-      <main className="flex-1 pb-10">
+      <main className="flex-1 pb-8">
         {activeTab === 'pos' && (
           <PosTerminal
             products={products}
@@ -648,6 +665,10 @@ function MainApp() {
           />
         )}
       </main>
+
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-3 px-6 text-center text-xs text-slate-500 dark:text-slate-400 no-print">
+        LUBRI SYRIAN · RIF: J-29768741-6 · Versión {APP_VERSION}
+      </footer>
 
       <ReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />
 

@@ -18,7 +18,11 @@ export const PRODUCT_CATEGORIES = [
   'Accesorios',
   'Repuestos',
   'Filtros',
-  'Frenos',
+  'Tanques',
+  'Rines',
+  'Asientos',
+  'Bicicletas',
+  'Scooter',
   'Kit de Arrastre',
   'Eléctrico',
   'Otros',
@@ -44,6 +48,10 @@ export type RateSource = 'auto_bcv' | 'manual';
 export type SaleStatus = 'completed' | 'voided';
 export type StaffRole = 'admin' | 'cashier';
 export type StorageBackendMode = 'firebase' | 'local';
+export type ThemeMode = 'light' | 'dark';
+
+export const APP_VERSION = '1.01';
+export const STORE_RIF = 'J-29768741-6';
 
 export interface Product {
   id: string;
@@ -123,6 +131,7 @@ export interface StaffMember {
 
 export interface LocalUserAccount extends StaffMember {
   passwordHash: string;
+  recoveryPinHash?: string;
 }
 
 export interface AccessRequest {

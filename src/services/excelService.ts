@@ -37,7 +37,11 @@ function matchCategory(raw: string): ProductCategory {
   if (cleaned.includes('acces')) return 'Accesorios';
   if (cleaned.includes('repuest')) return 'Repuestos';
   if (cleaned.includes('filtr')) return 'Filtros';
-  if (cleaned.includes('fren') || cleaned.includes('pastill') || cleaned.includes('banda')) return 'Frenos';
+  if (cleaned.includes('tanqu')) return 'Tanques';
+  if (cleaned.includes('rin')) return 'Rines';
+  if (cleaned.includes('asient') || cleaned.includes('sillin')) return 'Asientos';
+  if (cleaned.includes('biciclet') || cleaned.includes('bici')) return 'Bicicletas';
+  if (cleaned.includes('scoot')) return 'Scooter';
   if (cleaned.includes('arrastr') || cleaned.includes('caden') || cleaned.includes('kit')) return 'Kit de Arrastre';
   if (cleaned.includes('electr') || cleaned.includes('bujia') || cleaned.includes('bombill')) return 'Eléctrico';
 

@@ -65,7 +65,11 @@ service cloud.firestore {
         'Accesorios',
         'Repuestos',
         'Filtros',
-        'Frenos',
+        'Tanques',
+        'Rines',
+        'Asientos',
+        'Bicicletas',
+        'Scooter',
         'Kit de Arrastre',
         'Eléctrico',
         'Otros'

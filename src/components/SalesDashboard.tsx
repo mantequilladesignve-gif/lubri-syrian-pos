@@ -149,15 +149,17 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Resumen del Día y Operaciones</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+            Resumen del Día y Operaciones
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Control de ventas, notas de entrega, presupuestos y cierre diario
           </p>
         </div>
         <button
           type="button"
           onClick={handlePrintFullReport}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
         >
           <Printer className="w-4 h-4" />
           Imprimir Reporte (Impresora)
@@ -166,28 +168,38 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
 
       {/* KPI Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-semibold text-slate-500">Vendido Hoy (USD)</div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-[#1E3A8A]">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Vendido Hoy (USD)
+          </div>
+          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-[#1E3A8A] dark:text-[#38BDF8]">
             {formatUsd(todaySummary.totalUsd)}
           </div>
-          <div className="mt-1 text-xs text-slate-500">Ventas y Notas de Entrega</div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Ventas y Notas de Entrega
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-semibold text-slate-500">Cobrado Hoy (Bs.)</div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Cobrado Hoy (Bs.)
+          </div>
+          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900 dark:text-white">
             {formatBs(todaySummary.totalBs)}
           </div>
-          <div className="mt-1 text-xs text-slate-500">Calculado según tasa de cada operación</div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Calculado según tasa de cada operación
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-semibold text-slate-500">Operaciones del Día</div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Operaciones del Día
+          </div>
+          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900 dark:text-white">
             {todaySummary.completedCount}
           </div>
-          <div className="mt-1 text-xs text-slate-500 tabular-nums">
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             {todaySummary.quotesCount} presupuesto(s) · {todaySummary.voidedCount} anulada(s)
           </div>
         </div>
@@ -197,43 +209,49 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
           onClick={onNavigateInventory}
           className={`text-left border rounded-xl p-5 transition-colors cursor-pointer ${
             lowStockProducts.length > 0
-              ? 'bg-amber-50/70 border-amber-300 hover:bg-amber-100/60'
-              : 'bg-white border-slate-200 hover:border-[#38BDF8]'
+              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700 hover:bg-amber-100/60 dark:hover:bg-amber-950/50'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-[#38BDF8]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
             <span>Ítems con Stock Bajo</span>
-            {lowStockProducts.length > 0 && <AlertTriangle className="w-4 h-4 text-amber-700" />}
+            {lowStockProducts.length > 0 && (
+              <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+            )}
           </div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900">
+          <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900 dark:text-white">
             {lowStockProducts.length}
           </div>
-          <div className="mt-1 text-xs text-slate-600">
+          <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
             {lowStockProducts.length > 0 ? 'Clic para revisar reposición' : 'Todo el inventario al día'}
           </div>
         </button>
       </section>
 
       {/* Sales History Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden no-print">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden no-print">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Receipt className="w-5 h-5 text-[#1E3A8A]" />
+            <Receipt className="w-5 h-5 text-[#1E3A8A] dark:text-[#38BDF8]" />
             <div>
-              <h2 className="text-base font-bold text-slate-900">Historial de Documentos</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Historial de Documentos
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Mostrando {filteredSales.length} operaciones recientes
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
               <button
                 type="button"
                 onClick={() => setPeriodFilter('today')}
                 className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  periodFilter === 'today' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  periodFilter === 'today'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
                 Hoy
@@ -242,7 +260,9 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                 type="button"
                 onClick={() => setPeriodFilter('week')}
                 className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  periodFilter === 'week' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  periodFilter === 'week'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
                 7 días
@@ -251,7 +271,9 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                 type="button"
                 onClick={() => setPeriodFilter('all')}
                 className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  periodFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  periodFilter === 'all'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
                 Todas
@@ -261,7 +283,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
             <select
               value={docTypeFilter}
               onChange={(e) => setDocTypeFilter(e.target.value as 'all' | DocumentType)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
             >
               <option value="all">Todos los tipos</option>
               {DOCUMENT_TYPES.map((dt) => (
@@ -274,7 +296,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | 'completed' | 'voided')}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
             >
               <option value="all">Todos los estados</option>
               <option value="completed">Emitidos</option>
@@ -286,7 +308,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300">
                 <th className="py-3 px-4">Nro.</th>
                 <th className="py-3 px-4">Tipo</th>
                 <th className="py-3 px-4">Fecha y Hora</th>
@@ -298,18 +320,18 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                 <th className="py-3 px-4 text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               {loadingSales ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i}>
                     <td colSpan={9} className="py-4 px-4">
-                      <div className="h-4 bg-slate-100 rounded animate-pulse" />
+                      <div className="h-4 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
                     </td>
                   </tr>
                 ))
               ) : filteredSales.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
+                  <td colSpan={9} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     No hay documentos registrados en este rango.
                   </td>
                 </tr>
@@ -326,36 +348,39 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                     : '-';
 
                   return (
-                    <tr key={sale.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono text-xs font-bold text-[#1E3A8A] whitespace-nowrap">
+                    <tr
+                      key={sale.id}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono text-xs font-bold text-[#1E3A8A] dark:text-[#38BDF8] whitespace-nowrap">
                         {sale.receiptNumber}
                       </td>
-                      <td className="py-3 px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      <td className="py-3 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {docType}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
                         {dateText}
                       </td>
-                      <td className="py-3 px-4 text-xs font-medium text-slate-700 whitespace-nowrap">
+                      <td className="py-3 px-4 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {sale.cashierName}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
+                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {docType === 'Presupuesto' ? 'Cotización' : sale.paymentMethod}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                         {formatUsd(sale.totalUsd)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {formatBs(sale.totalBs)}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         {sale.status === 'completed' ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Emitido
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 dark:text-red-400">
                             <Ban className="w-3.5 h-3.5" />
                             Anulado
                           </span>
@@ -366,7 +391,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectReceipt(sale)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             Imprimir
@@ -378,7 +403,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                                 setVoidTarget(sale);
                                 setVoidReason('');
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 text-xs font-semibold cursor-pointer"
                             >
                               <Ban className="w-3.5 h-3.5" />
                               Anular
@@ -535,22 +560,22 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
       </section>
 
       {voidTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 no-print">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
-            <div className="px-6 py-4 bg-red-50 border-b border-red-100 flex items-center justify-between">
-              <h3 className="text-base font-bold text-red-900">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 no-print">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden">
+            <div className="px-6 py-4 bg-red-50 dark:bg-red-950/50 border-b border-red-100 dark:border-red-900 flex items-center justify-between">
+              <h3 className="text-base font-bold text-red-900 dark:text-red-300">
                 Anular Documento {voidTarget.receiptNumber}
               </h3>
               <button
                 type="button"
                 onClick={() => setVoidTarget(null)}
-                className="p-1.5 rounded-lg text-red-700 hover:bg-red-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleConfirmVoid} className="p-6 space-y-4">
-              <p className="text-sm text-slate-700 leading-relaxed">
+              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 Al confirmar la anulación, el documento por{' '}
                 <span className="font-mono font-bold">{formatUsd(voidTarget.totalUsd)}</span> quedará anulado
                 {voidTarget.documentType !== 'Presupuesto'
@@ -558,7 +583,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                   : '.'}
               </p>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Motivo de anulación
                 </label>
                 <input
@@ -567,14 +592,14 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
                   value={voidReason}
                   onChange={(e) => setVoidReason(e.target.value)}
                   placeholder="Ej. Error en ítem seleccionado"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
                 />
               </div>
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setVoidTarget(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>

@@ -56,7 +56,8 @@ export const LubriSyrianBrand: React.FC<FullBrandProps> = ({
       : size === 'lg'
         ? 'text-xs'
         : 'text-[11px]';
-  const rifColor = rifTone === 'light' ? 'text-sky-100' : 'text-slate-600';
+  const rifColor =
+    rifTone === 'light' ? 'text-sky-100' : 'text-slate-600 dark:text-slate-300';
 
   return (
     <div className="inline-flex flex-col items-end select-none">
