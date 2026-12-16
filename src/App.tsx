@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -21,30 +20,23 @@ import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { InventoryManager } from './components/InventoryManager';
 import { PosTerminal } from './components/PosTerminal';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { ReceiptModal } from './components/ReceiptModal';
 import { SalesDashboard } from './components/SalesDashboard';
 import { StaffModal } from './components/StaffModal';
 import { TopBar, type ActiveTab } from './components/TopBar';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import { fetchStaffByUid } from './services/cloudAuth';
 import {
-  exportLocalBackupJson,
+  getSavedLocalSessionUid,
   getSavedLocalSessionUser,
   getSavedTheme,
-  loadLocalProducts,
-  loadLocalRateConfig,
-  loadLocalSales,
-  loadLocalUsers,
-  localBulkImportProducts,
-  localCompleteSale,
-  localCreateProduct,
-  localDeleteProduct,
-  localQuickRestock,
-  localUpdateProduct,
-  localVoidSale,
+  saveLocalProducts,
   saveLocalRateConfig,
   setSavedLocalMode,
   setSavedLocalSessionUid,
   setSavedTheme,
+  upsertLocalUserCache,
 } from './services/localStore';
 import type {
   ExchangeRateConfig,
@@ -55,23 +47,18 @@ import type {
   Sale,
   SaleDraft,
   StaffMember,
-  StorageBackendMode,
   ThemeMode,
 } from './types';
-import { APP_VERSION, BOOTSTRAPPED_ADMIN_EMAIL, makeLocalTimestamp } from './types';
+import { APP_VERSION, makeLocalTimestamp } from './types';
 
 function MainApp() {
   const [theme, setTheme] = useState<ThemeMode>(() => getSavedTheme());
-  const [localUser, setLocalUser] = useState<LocalUserAccount | null>(() =>
+  const [activeStaff, setActiveStaff] = useState<StaffMember | null>(() =>
     getSavedLocalSessionUser()
   );
-  const [localUsers, setLocalUsers] = useState<LocalUserAccount[]>(() => loadLocalUsers());
-
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-
-  const [staffRecord, setStaffRecord] = useState<StaffMember | null>(null);
-  const [checkingAccess, setCheckingAccess] = useState(false);
+  const [restoringSession, setRestoringSession] = useState<boolean>(() =>
+    Boolean(getSavedLocalSessionUid())
+  );
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
   const [products, setProducts] = useState<Product[]>([]);
@@ -95,8 +82,6 @@ function MainApp() {
 
   const didInitRateRef = useRef(false);
 
-  const storageMode: StorageBackendMode = localUser ? 'local' : 'firebase';
-
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     setSavedTheme(theme);
@@ -106,80 +91,66 @@ function MainApp() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  // 1. Cloud Auth Listener
+  // 1. Restore active session from Cloud Firestore staff collection
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setFirebaseUser(nextUser);
-      setAuthReady(true);
-      if (!nextUser) {
-        setStaffRecord(null);
-        setCheckingAccess(false);
-        didInitRateRef.current = false;
-      }
-    });
-    return unsubscribe;
+    const savedUid = getSavedLocalSessionUid();
+    if (!savedUid) {
+      setRestoringSession(false);
+      return;
+    }
+
+    let cancelled = false;
+    void fetchStaffByUid(savedUid)
+      .then((member) => {
+        if (cancelled) return;
+        if (member) {
+          setActiveStaff(member);
+        } else {
+          setSavedLocalSessionUid(null);
+          setActiveStaff(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRestoringSession(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const isBootstrappedAdmin = Boolean(
-    firebaseUser && firebaseUser.emailVerified && firebaseUser.email === BOOTSTRAPPED_ADMIN_EMAIL
-  );
-
-  // 2. Load Local Store when logged into a local user session
+  // 2. Keep active user role/profile synced live with Cloud Firestore
   useEffect(() => {
-    if (storageMode !== 'local' || !localUser) return;
-    setProducts(loadLocalProducts());
-    setSales(loadLocalSales());
-    setRateConfig(loadLocalRateConfig());
-    setLoadingProducts(false);
-    setLoadingSales(false);
-    setRateError(null);
-  }, [storageMode, localUser]);
-
-  // 3. Check staff doc when logged into cloud session
-  useEffect(() => {
-    if (
-      storageMode !== 'firebase' ||
-      !authReady ||
-      !firebaseUser ||
-      !firebaseUser.emailVerified
-    ) {
-      setCheckingAccess(false);
-      return;
-    }
-
-    if (isBootstrappedAdmin) {
-      setCheckingAccess(false);
-      return;
-    }
-
-    setCheckingAccess(true);
-    const staffPath = `staff/${firebaseUser.uid}`;
-    const unsubStaff = onSnapshot(
-      doc(db, 'staff', firebaseUser.uid),
+    if (!activeStaff) return;
+    const unsubSelf = onSnapshot(
+      doc(db, 'staff', activeStaff.uid),
       (snap) => {
-        setStaffRecord(snap.exists() ? (snap.data() as StaffMember) : null);
-        setCheckingAccess(false);
+        if (snap.exists()) {
+          const fresh = snap.data() as StaffMember;
+          setActiveStaff(fresh);
+          if (fresh.passwordHash) {
+            upsertLocalUserCache({
+              ...(fresh as LocalUserAccount),
+              createdAt: fresh.createdAt || makeLocalTimestamp(),
+            });
+          }
+        }
       },
-      (err) => handleFirestoreError(err, OperationType.GET, staffPath)
+      (err) => {
+        console.warn('Staff profile sync warning:', err.message);
+      }
     );
+    return unsubSelf;
+  }, [activeStaff?.uid]);
 
-    return unsubStaff;
-  }, [storageMode, authReady, firebaseUser, isBootstrappedAdmin]);
+  const isAuthenticated = Boolean(activeStaff);
+  const isAdmin = activeStaff?.role === 'admin';
+  const activeUserId = activeStaff?.uid || 'unknown';
+  const cashierDisplayName = activeStaff?.displayName || 'Usuario';
 
-  const isFirebaseAuthorized = Boolean(
-    firebaseUser && firebaseUser.emailVerified && (isBootstrappedAdmin || staffRecord !== null)
-  );
-
-  const isAuthenticated = Boolean(localUser || isFirebaseAuthorized);
-
-  const isAdmin =
-    storageMode === 'local'
-      ? localUser?.role === 'admin'
-      : Boolean(isBootstrappedAdmin || (staffRecord && staffRecord.role === 'admin'));
-
-  // 4. Real-time Products Listener (Cloud mode)
+  // 3. Real-time Products Listener (Cloud Firestore)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !firebaseUser || !isFirebaseAuthorized) return;
+    if (!activeStaff) return;
     setLoadingProducts(true);
     const q = query(collection(db, 'products'), orderBy('name', 'asc'), limit(500));
     const unsubscribe = onSnapshot(
@@ -190,21 +161,22 @@ function MainApp() {
           ...(d.data() as Omit<Product, 'id'>),
         }));
         setProducts(list);
+        saveLocalProducts(list);
         setLoadingProducts(false);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'products')
     );
     return unsubscribe;
-  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized]);
+  }, [activeStaff?.uid]);
 
-  // 5. Real-time Sales Listener (Cloud mode)
+  // 4. Real-time Sales Listener (Cloud Firestore)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !firebaseUser || !isFirebaseAuthorized) return;
+    if (!activeStaff) return;
     setLoadingSales(true);
 
     const salesQuery = isAdmin
       ? query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(200))
-      : query(collection(db, 'sales'), where('userId', '==', firebaseUser.uid), limit(200));
+      : query(collection(db, 'sales'), where('userId', '==', activeStaff.uid), limit(200));
 
     const unsubscribe = onSnapshot(
       salesQuery,
@@ -224,18 +196,20 @@ function MainApp() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'sales')
     );
     return unsubscribe;
-  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized, isAdmin]);
+  }, [activeStaff?.uid, isAdmin]);
 
-  // 6. Real-time Manual Exchange Rate Config (Cloud mode)
+  // 5. Real-time TASA del DIA Config (Cloud Firestore)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !authReady || !firebaseUser || !isFirebaseAuthorized) return;
+    if (!activeStaff) return;
     const configRef = doc(db, 'exchangeRateConfig', 'bcv');
 
     const unsubscribe = onSnapshot(
       configRef,
       (snap) => {
         if (snap.exists()) {
-          setRateConfig(snap.data() as ExchangeRateConfig);
+          const data = snap.data() as ExchangeRateConfig;
+          setRateConfig(data);
+          saveLocalRateConfig(data);
         } else if (!didInitRateRef.current) {
           didInitRateRef.current = true;
           void setDoc(configRef, {
@@ -243,7 +217,7 @@ function MainApp() {
             mode: 'manual',
             lastAutoRate: 0,
             lastUpdatedAt: serverTimestamp(),
-            updatedBy: firebaseUser.uid,
+            updatedBy: activeStaff.uid,
           });
         }
       },
@@ -251,64 +225,51 @@ function MainApp() {
     );
 
     return unsubscribe;
-  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized]);
+  }, [activeStaff?.uid]);
 
-  // 7. Admin Staff Listener (Cloud mode)
+  // 6. Real-time Staff List Listener (Admin Only)
   useEffect(() => {
-    if (
-      storageMode !== 'firebase' ||
-      !authReady ||
-      !firebaseUser ||
-      !isFirebaseAuthorized ||
-      !isAdmin
-    ) {
-      return;
-    }
+    if (!activeStaff || !isAdmin) return;
 
     const unsubStaff = onSnapshot(
       query(collection(db, 'staff'), limit(100)),
       (snap) => {
-        setStaffList(snap.docs.map((d) => d.data() as StaffMember));
+        const members = snap.docs.map((d) => d.data() as StaffMember);
+        setStaffList(members);
+        for (const m of members) {
+          if (m.passwordHash) {
+            upsertLocalUserCache({
+              ...(m as LocalUserAccount),
+              createdAt: m.createdAt || makeLocalTimestamp(),
+            });
+          }
+        }
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'staff')
     );
 
     return unsubStaff;
-  }, [storageMode, authReady, firebaseUser, isFirebaseAuthorized, isAdmin]);
+  }, [activeStaff?.uid, isAdmin]);
 
-  // ── Unified Store Handlers ──────────────────────────────────────────────────
+  // ── Cloud Database Handlers ──────────────────────────────────────────────────
   const handleSwitchRateMode = async (_mode: RateMode, manualRate?: number) => {
     setRateError(null);
-    if (!manualRate || manualRate <= 0) return;
+    if (!manualRate || manualRate <= 0 || !activeStaff) return;
 
-    if (storageMode === 'local') {
-      const saved = saveLocalRateConfig({
+    try {
+      await setDoc(doc(db, 'exchangeRateConfig', 'bcv'), {
         currentRate: manualRate,
         mode: 'manual',
         lastAutoRate: rateConfig.lastAutoRate || 0,
-        updatedBy: localUser?.uid || 'local-user',
+        lastUpdatedAt: serverTimestamp(),
+        updatedBy: activeStaff.uid,
       });
-      setRateConfig(saved);
-    } else if (firebaseUser) {
-      try {
-        await setDoc(doc(db, 'exchangeRateConfig', 'bcv'), {
-          currentRate: manualRate,
-          mode: 'manual',
-          lastAutoRate: rateConfig.lastAutoRate || 0,
-          lastUpdatedAt: serverTimestamp(),
-          updatedBy: firebaseUser.uid,
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, 'exchangeRateConfig/bcv');
-      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'exchangeRateConfig/bcv');
     }
   };
 
   const handleCreateProduct = async (input: ProductInput) => {
-    if (storageMode === 'local') {
-      setProducts(localCreateProduct(input));
-      return;
-    }
     try {
       await addDoc(collection(db, 'products'), {
         ...input,
@@ -321,10 +282,6 @@ function MainApp() {
 
   const handleUpdateProduct = async (id: string, input: ProductInput) => {
     if (!isAdmin) return;
-    if (storageMode === 'local') {
-      setProducts(localUpdateProduct(id, input));
-      return;
-    }
     try {
       await updateDoc(doc(db, 'products', id), {
         ...input,
@@ -336,10 +293,6 @@ function MainApp() {
   };
 
   const handleQuickRestock = async (product: Product, addAmount: number) => {
-    if (storageMode === 'local') {
-      setProducts(localQuickRestock(product.id, addAmount));
-      return;
-    }
     try {
       await updateDoc(doc(db, 'products', product.id), {
         stock: Math.trunc(product.stock) + Math.trunc(addAmount),
@@ -352,10 +305,6 @@ function MainApp() {
 
   const handleDeleteProduct = async (product: Product) => {
     if (!isAdmin) return;
-    if (storageMode === 'local') {
-      setProducts(localDeleteProduct(product.id));
-      return;
-    }
     try {
       await deleteDoc(doc(db, 'products', product.id));
     } catch (err) {
@@ -366,17 +315,10 @@ function MainApp() {
   const handleBulkImport = async (
     items: ProductInput[]
   ): Promise<{ createdCount: number; updatedCount: number }> => {
-    if (storageMode === 'local') {
-      const res = localBulkImportProducts(items, isAdmin);
-      setProducts(res.products);
-      return { createdCount: res.createdCount, updatedCount: res.updatedCount };
-    }
-
-    const bySku = new Map(products.map((p) => [p.sku.toUpperCase(), p]));
+    const bySku = new Map(products.map((p) => [p.sku.toUpperCase(), { ...p }]));
     let createdCount = 0;
     let updatedCount = 0;
 
-    // Split writes into chunks <= 400 to respect Firestore batch limit (500)
     const CHUNK_SIZE = 400;
     for (let start = 0; start < items.length; start += CHUNK_SIZE) {
       const chunk = items.slice(start, start + CHUNK_SIZE);
@@ -395,7 +337,6 @@ function MainApp() {
               updatedAt: serverTimestamp(),
             });
           } else {
-            // Standard Usuario can only create new items or add stock to existing ones
             batch.update(ref, {
               stock: nextStock,
               updatedAt: serverTimestamp(),
@@ -425,13 +366,6 @@ function MainApp() {
   };
 
   const handleExecuteSale = async (draft: SaleDraft): Promise<Sale> => {
-    if (storageMode === 'local') {
-      const result = localCompleteSale(draft);
-      setProducts(result.products);
-      setSales(result.sales);
-      return result.sale;
-    }
-
     const isQuote = draft.documentType === 'Presupuesto';
     const saleRef = doc(collection(db, 'sales'));
     const salePayload = {
@@ -495,14 +429,7 @@ function MainApp() {
   };
 
   const handleVoidSale = async (sale: Sale, reason: string) => {
-    if (!isAdmin) return;
-    if (storageMode === 'local') {
-      const res = localVoidSale(sale.id, localUser?.uid || 'local-admin', reason);
-      setProducts(res.products);
-      setSales(res.sales);
-      return;
-    }
-    if (!firebaseUser) return;
+    if (!isAdmin || !activeStaff) return;
     const saleRef = doc(db, 'sales', sale.id);
     try {
       await runTransaction(db, async (transaction) => {
@@ -535,7 +462,7 @@ function MainApp() {
         transaction.update(saleRef, {
           status: 'voided',
           voidedAt: serverTimestamp(),
-          voidedBy: firebaseUser.uid,
+          voidedBy: activeStaff.uid,
           voidReason: reason,
         });
       });
@@ -544,36 +471,19 @@ function MainApp() {
     }
   };
 
-  const handleLocalLoginSuccess = (account: LocalUserAccount) => {
-    setLocalUser(account);
-    setLocalUsers(loadLocalUsers());
+  const handleLoginSuccess = (staff: StaffMember) => {
+    setSavedLocalSessionUid(staff.uid);
+    setSavedLocalMode(false);
+    setActiveStaff(staff);
   };
 
   const handleSignOut = () => {
-    if (localUser) {
-      setSavedLocalSessionUid(null);
-      setSavedLocalMode(false);
-      setLocalUser(null);
-      setStaffModalOpen(false);
-      setActiveTab('pos');
-    } else if (firebaseUser) {
-      void signOut(auth);
-      setStaffModalOpen(false);
-      setActiveTab('pos');
-    }
-  };
-
-  const handleExportLocalBackup = () => {
-    const json = exportLocalBackupJson();
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `lubri-syrian-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setSavedLocalSessionUid(null);
+    setSavedLocalMode(false);
+    setActiveStaff(null);
+    setStaffModalOpen(false);
+    setActiveTab('pos');
+    didInitRateRef.current = false;
   };
 
   const lowStockCount = useMemo(
@@ -581,44 +491,40 @@ function MainApp() {
     [products]
   );
 
-  if (!isAuthenticated) {
+  if (restoringSession) {
     return (
-      <AuthGate
-        firebaseUser={firebaseUser}
-        authReady={authReady}
-        isFirebaseAuthorized={isFirebaseAuthorized}
-        checkingAccess={checkingAccess}
-        onLocalLoginSuccess={handleLocalLoginSuccess}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-      />
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+        <div className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+          Cargando sesión de LUBRI SYRIAN POS v{APP_VERSION}...
+        </div>
+      </div>
     );
   }
 
-  const cashierDisplayName =
-    storageMode === 'local'
-      ? localUser?.displayName || 'Usuario'
-      : firebaseUser?.displayName ||
-        staffRecord?.displayName ||
-        firebaseUser?.email?.split('@')[0] ||
-        'Usuario';
-
-  const activeUserId =
-    storageMode === 'local' ? localUser?.uid || 'local-user' : firebaseUser?.uid || 'unknown';
+  if (!isAuthenticated) {
+    return (
+      <>
+        <AuthGate
+          onLoginSuccess={handleLoginSuccess}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+        />
+        <OfflineIndicator />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        storageMode={storageMode}
         rateConfig={rateConfig}
         rateError={rateError}
         onSwitchRateMode={handleSwitchRateMode}
         lowStockCount={lowStockCount}
         isAdmin={isAdmin}
         onOpenStaffModal={() => setStaffModalOpen(true)}
-        onExportLocalBackup={handleExportLocalBackup}
         userName={cashierDisplayName}
         onSignOut={handleSignOut}
         theme={theme}
@@ -676,13 +582,12 @@ function MainApp() {
         <StaffModal
           open={staffModalOpen}
           onClose={() => setStaffModalOpen(false)}
-          storageMode={storageMode}
           currentUserId={activeUserId}
           staff={staffList}
-          localUsers={localUsers}
-          onLocalUsersChanged={(next) => setLocalUsers(next)}
         />
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }

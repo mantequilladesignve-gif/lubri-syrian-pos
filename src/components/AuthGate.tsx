@@ -1,38 +1,27 @@
-import React, { useState } from 'react';
-import {
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   KeyRound,
-  LogOut,
   Moon,
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { auth } from '../firebase';
 import {
-  authenticateLocalUser,
-  createLocalUserAccount,
-  hasLocalAdmin,
-  isLocalAdminEmail,
-  recoverLocalAdminPassword,
-} from '../services/localStore';
-import type { LocalUserAccount, ThemeMode } from '../types';
+  authenticateStaffAccount,
+  checkHasAnyAdmin,
+  recoverCloudAdminPassword,
+  registerStaffAccount,
+} from '../services/cloudAuth';
+import { setSavedLocalSessionUid } from '../services/localStore';
+import type { StaffMember, ThemeMode } from '../types';
 import { APP_VERSION } from '../types';
 import { LubriSyrianBrand } from './LubriSyrianLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
-  firebaseUser: User | null;
-  authReady: boolean;
-  isFirebaseAuthorized: boolean;
-  checkingAccess: boolean;
-  onLocalLoginSuccess: (account: LocalUserAccount) => void;
+  onLoginSuccess: (staff: StaffMember) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
 }
@@ -40,16 +29,13 @@ interface AuthGateProps {
 type AuthView = 'login' | 'setup' | 'recovery';
 
 export const AuthGate: React.FC<AuthGateProps> = ({
-  firebaseUser,
-  authReady,
-  isFirebaseAuthorized,
-  checkingAccess,
-  onLocalLoginSuccess,
+  onLoginSuccess,
   theme,
   onToggleTheme,
 }) => {
-  const [needsInitialAdmin, setNeedsInitialAdmin] = useState<boolean>(() => !hasLocalAdmin());
-  const [view, setView] = useState<AuthView>(() => (hasLocalAdmin() ? 'login' : 'setup'));
+  const [checkingSetup, setCheckingSetup] = useState(true);
+  const [needsInitialAdmin, setNeedsInitialAdmin] = useState(false);
+  const [view, setView] = useState<AuthView>('login');
 
   // Login / Setup fields
   const [fullName, setFullName] = useState('');
@@ -67,7 +53,23 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const isMatchedLocalAdmin = isLocalAdminEmail(recoveryEmail);
+  useEffect(() => {
+    let active = true;
+    const verifySetup = async () => {
+      try {
+        const hasAdmin = await checkHasAnyAdmin();
+        if (!active) return;
+        setNeedsInitialAdmin(!hasAdmin);
+        setView(hasAdmin ? 'login' : 'setup');
+      } finally {
+        if (active) setCheckingSetup(false);
+      }
+    };
+    void verifySetup();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSetupInitialAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,19 +77,17 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setSuccessMsg(null);
     setLoading(true);
     try {
-      const { created } = await createLocalUserAccount({
+      const created = await registerStaffAccount({
         displayName: fullName,
         email,
         password,
         role: 'admin',
         recoveryPin: setupRecoveryPin.trim() || undefined,
       });
-      const logged = await authenticateLocalUser(created.email, password);
-      if (logged) {
-        setNeedsInitialAdmin(false);
-        setView('login');
-        onLocalLoginSuccess(logged);
-      }
+      setSavedLocalSessionUid(created.uid);
+      setNeedsInitialAdmin(false);
+      setView('login');
+      onLoginSuccess(created);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'No se pudo configurar el administrador.');
     } finally {
@@ -102,29 +102,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setLoading(true);
 
     try {
-      // 1. Check local store accounts first
-      const localMatch = await authenticateLocalUser(email, password);
-      if (localMatch) {
-        onLocalLoginSuccess(localMatch);
-        return;
-      }
-
-      // 2. Otherwise authenticate via cloud credentials
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-    } catch (err) {
-      const code = (err as { code?: string }).code || '';
-      if (
-        code === 'auth/invalid-credential' ||
-        code === 'auth/wrong-password' ||
-        code === 'auth/user-not-found' ||
-        code === 'auth/operation-not-allowed'
-      ) {
+      const matched = await authenticateStaffAccount(email, password);
+      if (!matched) {
         setErrorMsg(
           'Correo o contraseña inválidos. Si eres usuario nuevo, solicita al Administrador que registre tu cuenta.'
         );
-      } else {
-        setErrorMsg('No se pudo iniciar sesión. Verifica tu correo y contraseña.');
+        return;
       }
+      onLoginSuccess(matched);
+    } catch {
+      setErrorMsg('No se pudo conectar con la base de datos. Verifica tu conexión e intenta de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -137,55 +124,35 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setLoading(true);
 
     try {
-      if (isMatchedLocalAdmin) {
-        if (newPassword !== confirmNewPassword) {
-          throw new Error('Las contraseñas nuevas no coinciden.');
-        }
-        const updated = await recoverLocalAdminPassword({
-          email: recoveryEmail,
-          verificationKey: recoveryKey,
-          newPassword,
-        });
-        setEmail(updated.email);
-        setPassword('');
-        setRecoveryKey('');
-        setNewPassword('');
-        setConfirmNewPassword('');
-        setView('login');
-        setSuccessMsg(
-          `Contraseña de Administrador restablecida para ${updated.email}. Ya puedes iniciar sesión.`
-        );
-      } else {
-        const cleanEmail = recoveryEmail.trim();
-        if (!cleanEmail) {
-          throw new Error('Ingresa el correo electrónico del Administrador.');
-        }
-        await sendPasswordResetEmail(auth, cleanEmail);
-        setSuccessMsg(
-          'Si la cuenta de Administrador existe en el servidor, enviamos un enlace de recuperación a tu correo electrónico.'
-        );
+      if (newPassword !== confirmNewPassword) {
+        throw new Error('Las contraseñas nuevas no coinciden.');
       }
+      const updated = await recoverCloudAdminPassword({
+        email: recoveryEmail,
+        verificationKey: recoveryKey,
+        newPassword,
+      });
+      setEmail(updated.email);
+      setPassword('');
+      setRecoveryKey('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setView('login');
+      setSuccessMsg(
+        `Contraseña de Administrador restablecida para ${updated.email}. Ya puedes iniciar sesión desde PC o Móvil.`
+      );
     } catch (err) {
-      const code = (err as { code?: string }).code || '';
-      if (code === 'auth/invalid-email') {
-        setErrorMsg('El formato del correo electrónico no es válido.');
-      } else if (code === 'auth/user-not-found') {
-        setSuccessMsg(
-          'Si la cuenta de Administrador existe en el servidor, enviamos un enlace de recuperación a tu correo electrónico.'
-        );
-      } else {
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'No se pudo procesar la recuperación de contraseña.'
-        );
-      }
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo procesar la recuperación de contraseña.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  if (!authReady || (firebaseUser && checkingAccess)) {
+  if (checkingSetup) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-4">
@@ -201,38 +168,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     );
   }
 
-  // Signed into cloud auth but not in authorized staff list
-  if (firebaseUser && !isFirebaseAuthorized) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-sm">
-          <LubriSyrianBrand size="md" />
-          <h1 className="mt-6 text-xl font-bold text-slate-900 dark:text-white">
-            Acceso pendiente
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            La cuenta{' '}
-            <span className="font-semibold text-slate-900 dark:text-white">
-              {firebaseUser.email}
-            </span>{' '}
-            no tiene permisos activos en el sistema. Solicita al Administrador que habilite tu usuario.
-          </p>
-          <button
-            type="button"
-            onClick={() => signOut(auth)}
-            className="mt-6 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#1E3A8A] text-[#FACC15] text-sm font-bold hover:bg-blue-900 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Volver al inicio de sesión
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center items-center p-6 transition-colors">
-      <div className="w-full max-w-4xl mb-3 flex justify-end">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center items-center p-4 sm:p-6 transition-colors">
+      <div className="w-full max-w-4xl mb-3 flex items-center justify-end gap-2">
+        <PWAInstallButton compact />
         <button
           type="button"
           onClick={onToggleTheme}
@@ -258,7 +197,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               Punto de Venta e Inventario
             </h1>
             <p className="mt-3 text-sm text-sky-100 leading-relaxed">
-              Sistema comercial para moto partes y lubricantes. Emisión de facturas, notas de entrega, presupuestos y control de existencias.
+              Sistema comercial para moto partes y lubricantes. Emisión de facturas, notas de entrega, presupuestos y control de existencias sincronizado entre PC y Móvil.
             </p>
           </div>
 
@@ -282,7 +221,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   Configuración Inicial de Administrador
                 </h2>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  Registra la cuenta principal del Administrador. Luego solo el Administrador podrá crear nuevos usuarios.
+                  Registra la cuenta principal del Administrador en la base de datos. Luego podrás acceder desde cualquier PC o Móvil y crear usuarios.
                 </p>
               </div>
 
@@ -390,7 +329,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   Recuperar Contraseña de Administrador
                 </h2>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  Ingresa el correo del Administrador para restablecer el acceso.
+                  Ingresa el correo del Administrador, tu código de verificación (o RIF del negocio) y la nueva contraseña.
                 </p>
               </div>
 
@@ -423,53 +362,50 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   />
                 </div>
 
-                {isMatchedLocalAdmin && (
-                  <>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Código de Recuperación (o RIF del negocio si no configuró código)
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={recoveryKey}
-                        onChange={(e) => setRecoveryKey(e.target.value)}
-                        placeholder="Ej. J-29768741-6 o tu PIN"
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                          Nueva Contraseña
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          minLength={6}
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="Mínimo 6 caracteres"
-                          className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                          Confirmar Contraseña
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          minLength={6}
-                          value={confirmNewPassword}
-                          onChange={(e) => setConfirmNewPassword(e.target.value)}
-                          placeholder="Repite la contraseña"
-                          className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Código de Recuperación (o RIF del negocio si no configuró código)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={recoveryKey}
+                    onChange={(e) => setRecoveryKey(e.target.value)}
+                    placeholder="Ej. J-29768741-6 o tu PIN"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Nueva Contraseña
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Confirmar Contraseña
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="Repite la contraseña"
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                    />
+                  </div>
+                </div>
 
                 <button
                   type="submit"
@@ -478,11 +414,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 >
                   <KeyRound className="w-4 h-4" />
                   <span>
-                    {loading
-                      ? 'Procesando...'
-                      : isMatchedLocalAdmin
-                        ? 'Restablecer Contraseña de Administrador'
-                        : 'Enviar Enlace de Recuperación'}
+                    {loading ? 'Procesando...' : 'Restablecer Contraseña de Administrador'}
                   </span>
                 </button>
               </form>

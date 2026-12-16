@@ -1,6 +1,6 @@
 {
   "name": "LUBRI SYRIAN POS",
-  "description": "Sistema Punto de Venta (POS), inventario en tiempo real y cálculo automático con tasa BCV para LUBRI SYRIAN (RIF: J-29768741-6).",
+  "description": "Sistema Punto de Venta (POS), inventario en tiempo real y cálculo con TASA del DIA para LUBRI SYRIAN (RIF: J-29768741-6).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

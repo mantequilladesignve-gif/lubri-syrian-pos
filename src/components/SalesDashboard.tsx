@@ -8,6 +8,7 @@ import {
   Receipt,
   X,
 } from 'lucide-react';
+import { printLaserReportLetter } from '../services/printHelper';
 import type { DocumentType, Product, Sale } from '../types';
 import { DOCUMENT_TYPES, formatBs, formatUsd, roundMoney, sanitizeString } from '../types';
 import { LubriSyrianBrand } from './LubriSyrianLogo';
@@ -122,14 +123,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
   }, [filteredSales]);
 
   const handlePrintFullReport = () => {
-    document.body.classList.add('print-report-mode');
-    const cleanup = () => {
-      document.body.classList.remove('print-report-mode');
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    window.print();
-    window.setTimeout(cleanup, 1000);
+    printLaserReportLetter();
   };
 
   const handleConfirmVoid = async (e: React.FormEvent) => {
@@ -162,7 +156,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
         >
           <Printer className="w-4 h-4" />
-          Imprimir Reporte (Impresora)
+          Imprimir Reporte (HP LaserJet)
         </button>
       </div>
 
@@ -420,12 +414,12 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
         </div>
       </div>
 
-      {/* Hidden Full-Page Printable Report for Standard Printers */}
-      <section id="printable-report" className="hidden print:block bg-white text-slate-900 p-6">
-        <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
+      {/* Hidden Full-Page Printable Report for HP LaserJet P1005 */}
+      <section id="printable-report" className="hidden print:block bg-white text-black p-4">
+        <div className="flex items-start justify-between border-b-2 border-black pb-3">
           <LubriSyrianBrand size="md" showRif />
-          <div className="text-right text-xs">
-            <div className="font-bold text-base text-[#1E3A8A]">REPORTE DE OPERACIONES</div>
+          <div className="text-right text-xs text-black">
+            <div className="font-bold text-base">REPORTE DE OPERACIONES</div>
             <div>Período: {periodFilter === 'today' ? 'Hoy' : periodFilter === 'week' ? 'Últimos 7 días' : 'Histórico completo'}</div>
             <div className="font-mono">
               Impreso: {new Date().toLocaleString('es-VE')}
@@ -433,22 +427,22 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-4 my-5">
-          <div className="border border-slate-300 rounded-lg p-3">
-            <div className="text-xs text-slate-600">Total Vendido (USD)</div>
-            <div className="font-mono text-xl font-bold text-[#1E3A8A] tabular-nums">
+        <div className="grid grid-cols-3 gap-3 my-4">
+          <div className="border border-slate-700 rounded p-2.5">
+            <div className="text-[11px] font-semibold text-black">Total Vendido (USD)</div>
+            <div className="font-mono text-lg font-bold text-black tabular-nums">
               {formatUsd(reportSummary.totalUsd)}
             </div>
           </div>
-          <div className="border border-slate-300 rounded-lg p-3">
-            <div className="text-xs text-slate-600">Total Cobrado (Bs.)</div>
-            <div className="font-mono text-xl font-bold tabular-nums">
+          <div className="border border-slate-700 rounded p-2.5">
+            <div className="text-[11px] font-semibold text-black">Total Cobrado (Bs.)</div>
+            <div className="font-mono text-lg font-bold text-black tabular-nums">
               {formatBs(reportSummary.totalBs)}
             </div>
           </div>
-          <div className="border border-slate-300 rounded-lg p-3">
-            <div className="text-xs text-slate-600">Documentos en Lista</div>
-            <div className="font-mono text-xl font-bold tabular-nums">
+          <div className="border border-slate-700 rounded p-2.5">
+            <div className="text-[11px] font-semibold text-black">Documentos en Lista</div>
+            <div className="font-mono text-lg font-bold text-black tabular-nums">
               {filteredSales.length}
             </div>
           </div>

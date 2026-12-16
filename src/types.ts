@@ -50,7 +50,7 @@ export type StaffRole = 'admin' | 'cashier';
 export type StorageBackendMode = 'firebase' | 'local';
 export type ThemeMode = 'light' | 'dark';
 
-export const APP_VERSION = '1.01';
+export const APP_VERSION = '1.01.1';
 export const STORE_RIF = 'J-29768741-6';
 
 export interface Product {
@@ -126,6 +126,8 @@ export interface StaffMember {
   displayName: string;
   email: string;
   role: StaffRole;
+  passwordHash?: string;
+  recoveryPinHash?: string;
   createdAt?: TimestampLike | null;
 }
 

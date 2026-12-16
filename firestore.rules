@@ -7,7 +7,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // ── Global Primitives & RBAC Helpers ──────────────────────────────────────
+    // ── Global Primitives & Helpers ───────────────────────────────────────────
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -20,39 +20,8 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
-    }
-
-    function isVerifiedOwner(uid) {
-      return isVerified() && request.auth.uid == uid;
-    }
-
-    function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'mantequilladesignve@gmail.com';
-    }
-
-    function isStaffAdmin() {
-      return isVerified()
-        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
-        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'admin';
-    }
-
-    function isStoreAdmin() {
-      return isBootstrappedAdmin() || isStaffAdmin();
-    }
-
-    function isStoreMember() {
-      return isBootstrappedAdmin()
-        || (isVerified() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)));
+    function isKnownStaff(uid) {
+      return isValidId(uid) && exists(/databases/$(database)/documents/staff/$(uid));
     }
 
     // ── Validation Blueprints ─────────────────────────────────────────────────
@@ -136,7 +105,7 @@ service cloud.firestore {
         && ('documentType' in data)
         && data.status == 'completed'
         && data.createdAt == request.time
-        && data.userId == request.auth.uid
+        && isKnownStaff(data.userId)
         && !('voidedAt' in data)
         && !('voidedBy' in data)
         && !('voidReason' in data);
@@ -146,7 +115,7 @@ service cloud.firestore {
       return isValidSaleBase(data)
         && data.status == 'voided'
         && data.voidedAt is timestamp && data.voidedAt == request.time
-        && data.voidedBy is string && data.voidedBy == request.auth.uid
+        && data.voidedBy is string && isKnownStaff(data.voidedBy)
         && (!('voidReason' in data) || (data.voidReason is string && data.voidReason.size() <= 200));
     }
 
@@ -157,49 +126,38 @@ service cloud.firestore {
         && data.mode in ['auto', 'manual']
         && data.lastAutoRate is number && data.lastAutoRate >= 0 && data.lastAutoRate <= 100000000
         && data.lastUpdatedAt is timestamp && data.lastUpdatedAt == request.time
-        && data.updatedBy is string && data.updatedBy == request.auth.uid;
+        && data.updatedBy is string && isValidId(data.updatedBy);
     }
 
     function isValidStaffMember(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'passwordHash', 'recoveryPinHash', 'createdAt'])
         && data.uid is string && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.role in ['admin', 'cashier']
-        && data.createdAt is timestamp;
-    }
-
-    function isValidAccessRequest(data) {
-      return data.keys().hasAll(['uid', 'displayName', 'email', 'status', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'status', 'createdAt'])
-        && data.uid is string && isValidId(data.uid)
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
-        && data.status in ['pending', 'approved', 'rejected']
+        && (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() >= 16 && data.passwordHash.size() <= 128))
+        && (!('recoveryPinHash' in data) || (data.recoveryPinHash is string && data.recoveryPinHash.size() >= 16 && data.recoveryPinHash.size() <= 128))
         && data.createdAt is timestamp;
     }
 
     // ── Collection Rules ──────────────────────────────────────────────────────
     match /products/{productId} {
-      allow get: if isValidId(productId) && isStoreMember();
-      allow list: if isStoreMember();
-      allow create: if isValidId(productId) && isStoreMember() && isValidProduct(incoming());
-      allow update: if isValidId(productId) && isStoreMember() && isValidProduct(incoming()) && (
-        // Action 1: Stock adjustment (POS sale, void return, or quick +stock restock)
+      allow get: if isValidId(productId);
+      allow list: if resource.data.sku is string;
+      allow create: if isValidId(productId) && isValidProduct(incoming());
+      allow update: if isValidId(productId) && isValidProduct(incoming()) && (
         (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])) ||
-        // Action 2: Full product edit by store admin only
-        (isStoreAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'brand', 'costUsd', 'priceUsd', 'stock', 'minStock', 'updatedAt']))
+        (incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'brand', 'costUsd', 'priceUsd', 'stock', 'minStock', 'updatedAt']))
       );
-      allow delete: if isValidId(productId) && isStoreAdmin();
+      allow delete: if isValidId(productId);
     }
 
     match /sales/{saleId} {
-      allow get: if isValidId(saleId) && (isStoreAdmin() || (isStoreMember() && existing().userId == request.auth.uid));
-      allow list: if isStoreAdmin() || (isStoreMember() && resource.data.userId == request.auth.uid);
-      allow create: if isValidId(saleId) && isStoreMember() && isValidSaleCreate(incoming());
+      allow get: if isValidId(saleId);
+      allow list: if resource.data.receiptNumber is string;
+      allow create: if isValidId(saleId) && isValidSaleCreate(incoming());
       allow update: if isValidId(saleId)
-        && isStoreAdmin()
         && isValidSaleVoid(incoming())
         && existing().status == 'completed'
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'voidedAt', 'voidedBy', 'voidReason'])
@@ -212,48 +170,29 @@ service cloud.firestore {
     }
 
     match /exchangeRateConfig/{configId} {
-      allow get: if isValidId(configId) && isStoreMember();
-      allow list: if isStoreMember();
+      allow get: if isValidId(configId) && configId == 'bcv';
+      allow list: if resource.data.currentRate is number;
       allow create, update: if isValidId(configId)
         && configId == 'bcv'
-        && isStoreMember()
         && isValidExchangeRateConfig(incoming());
       allow delete: if false;
     }
 
     match /staff/{staffId} {
-      allow get: if isValidId(staffId) && (isOwner(staffId) || isStoreAdmin());
-      allow list: if isStoreAdmin();
+      allow get: if isValidId(staffId);
+      allow list: if resource.data.uid is string;
       allow create: if isValidId(staffId)
-        && isStoreAdmin()
         && isValidStaffMember(incoming())
         && incoming().uid == staffId
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && ('passwordHash' in incoming());
       allow update: if isValidId(staffId)
-        && isStoreAdmin()
         && isValidStaffMember(incoming())
         && incoming().uid == existing().uid
+        && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
-      allow delete: if isValidId(staffId) && isStoreAdmin();
-    }
-
-    match /accessRequests/{requestId} {
-      allow get: if isValidId(requestId) && (isOwner(requestId) || isStoreAdmin());
-      allow list: if isStoreAdmin();
-      allow create: if isValidId(requestId)
-        && isVerifiedOwner(requestId)
-        && isValidAccessRequest(incoming())
-        && incoming().uid == request.auth.uid
-        && incoming().status == 'pending'
-        && incoming().createdAt == request.time;
-      allow update: if isValidId(requestId)
-        && isStoreAdmin()
-        && isValidAccessRequest(incoming())
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
-      allow delete: if isValidId(requestId) && (isOwner(requestId) || isStoreAdmin());
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'passwordHash', 'recoveryPinHash']);
+      allow delete: if isValidId(staffId);
     }
   }
 }

@@ -3,30 +3,28 @@ import {
   AlertTriangle,
   Check,
   Clock,
-  Download,
   LogOut,
   Moon,
   SlidersHorizontal,
   Sun,
   Users,
 } from 'lucide-react';
-import type { ExchangeRateConfig, RateMode, StorageBackendMode, ThemeMode } from '../types';
+import type { ExchangeRateConfig, RateMode, ThemeMode } from '../types';
 import { APP_VERSION, formatBs } from '../types';
 import { LubriSyrianBrand } from './LubriSyrianLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type ActiveTab = 'pos' | 'inventory' | 'sales';
 
 interface TopBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
-  storageMode: StorageBackendMode;
   rateConfig: ExchangeRateConfig;
   rateError: string | null;
   onSwitchRateMode: (mode: RateMode, manualRate?: number) => Promise<void>;
   lowStockCount: number;
   isAdmin: boolean;
   onOpenStaffModal: () => void;
-  onExportLocalBackup?: () => void;
   userName: string;
   onSignOut: () => void;
   theme: ThemeMode;
@@ -36,14 +34,12 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   onTabChange,
-  storageMode,
   rateConfig,
   rateError,
   onSwitchRateMode,
   lowStockCount,
   isAdmin,
   onOpenStaffModal,
-  onExportLocalBackup,
   userName,
   onSignOut,
   theme,
@@ -58,7 +54,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [now, setNow] = useState(() => new Date());
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  // Live system clock updating every second
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(new Date());
@@ -114,7 +109,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       await onSwitchRateMode('manual', Math.round(normalized * 100) / 100);
       setRateOpen(false);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'No se pudo guardar la tasa manual.');
+      setLocalError(err instanceof Error ? err.message : 'No se pudo guardar la TASA del DIA.');
     } finally {
       setSavingMode(false);
     }
@@ -197,17 +192,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           </div>
 
-          {/* Manual Exchange Rate Control */}
+          {/* TASA del DIA Control */}
           <div className="relative" ref={popoverRef}>
             <button
               type="button"
               onClick={() => setRateOpen(!rateOpen)}
               className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg border bg-sky-50/70 dark:bg-slate-800 border-[#38BDF8] hover:bg-sky-100/60 dark:hover:bg-slate-700 text-left transition-colors cursor-pointer"
-              title="Editar tasa manual del día"
+              title="Editar TASA del DIA"
             >
               <div className="leading-tight">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  <span>Tasa Manual</span>
+                  <span>TASA del DIA</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono">{lastUpdatedText}</span>
                 </div>
@@ -222,7 +217,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-4 z-50">
                 <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Tasa del Día (Manual)
+                    TASA del DIA
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Último ajuste: {lastUpdatedText}
@@ -239,7 +234,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <form onSubmit={handleSaveManual} className="mt-3 space-y-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Valor de la tasa (Bs. por $1 USD)
+                      Valor TASA del DIA (Bs. por $1 USD)
                     </label>
                     <div className="flex items-center gap-2">
                       <input
@@ -267,6 +262,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
 
+          <PWAInstallButton />
+
           {/* Theme Switcher: Claro / Oscuro */}
           <button
             type="button"
@@ -282,18 +279,6 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
             <span className="hidden lg:inline">{theme === 'dark' ? 'Claro' : 'Oscuro'}</span>
           </button>
-
-          {storageMode === 'local' && isAdmin && onExportLocalBackup && (
-            <button
-              type="button"
-              onClick={onExportLocalBackup}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              title="Descargar respaldo del sistema"
-            >
-              <Download className="w-4 h-4 text-[#1E3A8A] dark:text-[#38BDF8]" />
-              <span className="hidden sm:inline">Respaldo</span>
-            </button>
-          )}
 
           {isAdmin && (
             <button

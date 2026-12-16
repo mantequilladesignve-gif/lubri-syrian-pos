@@ -247,7 +247,7 @@
     },
     "StaffMember": {
       "title": "StaffMember",
-      "description": "Authorized LUBRI SYRIAN staff member with role-based permissions.",
+      "description": "Authorized LUBRI SYRIAN staff member with role-based permissions and cross-device credentials.",
       "type": "object",
       "properties": {
         "uid": {
@@ -273,6 +273,18 @@
           "type": "string",
           "enum": ["admin", "cashier"],
           "description": "Staff role"
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "description": "Salted SHA-256 password hash for cross-device login"
+        },
+        "recoveryPinHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "description": "Optional salted SHA-256 recovery PIN hash for admin recovery"
         },
         "createdAt": {
           "type": "string",

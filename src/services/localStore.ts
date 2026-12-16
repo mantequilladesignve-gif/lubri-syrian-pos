@@ -121,6 +121,23 @@ function saveLocalUsers(users: LocalUserAccount[]): LocalUserAccount[] {
   return users;
 }
 
+export function upsertLocalUserCache(account: LocalUserAccount): LocalUserAccount[] {
+  const existing = loadLocalUsers();
+  const idx = existing.findIndex(
+    (u) => u.uid === account.uid || u.email.toLowerCase() === account.email.toLowerCase()
+  );
+  if (idx >= 0) {
+    const next = [...existing];
+    next[idx] = account;
+    return saveLocalUsers(next);
+  }
+  return saveLocalUsers([...existing, account]);
+}
+
+export function saveLocalUsersCache(accounts: LocalUserAccount[]): void {
+  saveLocalUsers(accounts);
+}
+
 export function hasLocalAdmin(): boolean {
   return loadLocalUsers().some((u) => u.role === 'admin');
 }
@@ -130,6 +147,14 @@ export function getSavedLocalSessionUser(): LocalUserAccount | null {
     const uid = window.localStorage.getItem(KEYS.SESSION_UID);
     if (!uid) return null;
     return loadLocalUsers().find((u) => u.uid === uid) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getSavedLocalSessionUid(): string | null {
+  try {
+    return window.localStorage.getItem(KEYS.SESSION_UID);
   } catch {
     return null;
   }

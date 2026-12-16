@@ -544,7 +544,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
         <div className="px-5 py-4 bg-slate-50 dark:bg-slate-800/70 border-t border-b border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Tasa Manual aplicada</span>
+            <span>TASA del DIA</span>
             <span className="font-mono font-semibold tabular-nums">
               {formatBs(activeRate)}
             </span>
