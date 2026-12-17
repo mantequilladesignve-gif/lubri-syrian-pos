@@ -304,18 +304,26 @@ export function deleteLocalUser(uid: string): LocalUserAccount[] {
   return saveLocalUsers(users.filter((u) => u.uid !== uid));
 }
 
+const BACKUP_PRODUCTS_KEY = 'lubri_syrian_products_backup_v1';
+
 // ── Products ──────────────────────────────────────────────────────────────────
 export function loadLocalProducts(): Product[] {
   try {
-    const raw = window.localStorage.getItem(KEYS.PRODUCTS);
+    const raw =
+      window.localStorage.getItem(KEYS.PRODUCTS) ||
+      window.localStorage.getItem(BACKUP_PRODUCTS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as StoredProduct[];
-    return parsed
+    const list = parsed
       .map((p) => ({
         ...p,
         updatedAt: makeLocalTimestamp(p.updatedAtMs || Date.now()),
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    if (list.length > 0 && !window.localStorage.getItem(BACKUP_PRODUCTS_KEY)) {
+      window.localStorage.setItem(BACKUP_PRODUCTS_KEY, raw);
+    }
+    return list;
   } catch {
     return [];
   }
@@ -334,7 +342,11 @@ export function saveLocalProducts(products: Product[]): Product[] {
     minStock: Math.trunc(p.minStock),
     updatedAtMs: p.updatedAt ? p.updatedAt.toMillis() : Date.now(),
   }));
-  window.localStorage.setItem(KEYS.PRODUCTS, JSON.stringify(serialized));
+  const json = JSON.stringify(serialized);
+  window.localStorage.setItem(KEYS.PRODUCTS, json);
+  if (serialized.length > 0) {
+    window.localStorage.setItem(BACKUP_PRODUCTS_KEY, json);
+  }
   return [...products].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
@@ -356,7 +368,7 @@ export function loadLocalSales(): Sale[] {
   }
 }
 
-function saveLocalSales(sales: Sale[]): Sale[] {
+export function saveLocalSales(sales: Sale[]): Sale[] {
   const serialized: StoredSale[] = sales.map((s) => ({
     ...s,
     createdAtMs: s.createdAt ? s.createdAt.toMillis() : Date.now(),

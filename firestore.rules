@@ -144,7 +144,7 @@ service cloud.firestore {
     // ── Collection Rules ──────────────────────────────────────────────────────
     match /products/{productId} {
       allow get: if isValidId(productId);
-      allow list: if resource.data.sku is string;
+      allow list: if request.query.limit != null && request.query.limit <= 500;
       allow create: if isValidId(productId) && isValidProduct(incoming());
       allow update: if isValidId(productId) && isValidProduct(incoming()) && (
         (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])) ||
@@ -155,7 +155,7 @@ service cloud.firestore {
 
     match /sales/{saleId} {
       allow get: if isValidId(saleId);
-      allow list: if resource.data.receiptNumber is string;
+      allow list: if request.query.limit != null && request.query.limit <= 500;
       allow create: if isValidId(saleId) && isValidSaleCreate(incoming());
       allow update: if isValidId(saleId)
         && isValidSaleVoid(incoming())
@@ -171,7 +171,7 @@ service cloud.firestore {
 
     match /exchangeRateConfig/{configId} {
       allow get: if isValidId(configId) && configId == 'bcv';
-      allow list: if resource.data.currentRate is number;
+      allow list: if request.query.limit != null && request.query.limit <= 10;
       allow create, update: if isValidId(configId)
         && configId == 'bcv'
         && isValidExchangeRateConfig(incoming());
@@ -180,7 +180,7 @@ service cloud.firestore {
 
     match /staff/{staffId} {
       allow get: if isValidId(staffId);
-      allow list: if resource.data.uid is string;
+      allow list: if request.query.limit != null && request.query.limit <= 100;
       allow create: if isValidId(staffId)
         && isValidStaffMember(incoming())
         && incoming().uid == staffId

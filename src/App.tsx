@@ -25,14 +25,18 @@ import { ReceiptModal } from './components/ReceiptModal';
 import { SalesDashboard } from './components/SalesDashboard';
 import { StaffModal } from './components/StaffModal';
 import { TopBar, type ActiveTab } from './components/TopBar';
-import { db, handleFirestoreError, OperationType } from './firebase';
-import { fetchStaffByUid } from './services/cloudAuth';
+import { auth, db, OperationType } from './firebase';
+import { fetchStaffByUid, syncLocalDataToCloud } from './services/cloudAuth';
 import {
   getSavedLocalSessionUid,
   getSavedLocalSessionUser,
   getSavedTheme,
+  loadLocalProducts,
+  loadLocalRateConfig,
+  loadLocalSales,
   saveLocalProducts,
   saveLocalRateConfig,
+  saveLocalSales,
   setSavedLocalMode,
   setSavedLocalSessionUid,
   setSavedTheme,
@@ -51,6 +55,31 @@ import type {
 } from './types';
 import { APP_VERSION, makeLocalTimestamp } from './types';
 
+function logAndThrowDbError(
+  error: unknown,
+  operationType: OperationType,
+  path: string,
+  friendlyMessage: string
+): never {
+  const detail = error instanceof Error ? error.message : String(error);
+  console.error(
+    'Database Error: ',
+    JSON.stringify({
+      error: detail,
+      operationType,
+      path,
+      userId: auth.currentUser?.uid || null,
+    })
+  );
+  if (detail.includes('PERMISSION_DENIED') || detail.includes('permission-denied')) {
+    throw new Error(`${friendlyMessage} (Verifica permisos o formato de los campos).`);
+  }
+  if (detail.includes('offline') || detail.includes('unavailable')) {
+    throw new Error(`${friendlyMessage} (Sin conexión con la base de datos).`);
+  }
+  throw new Error(friendlyMessage);
+}
+
 function MainApp() {
   const [theme, setTheme] = useState<ThemeMode>(() => getSavedTheme());
   const [activeStaff, setActiveStaff] = useState<StaffMember | null>(() =>
@@ -61,20 +90,19 @@ function MainApp() {
   );
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(() => loadLocalProducts());
   const [loadingProducts, setLoadingProducts] = useState(true);
 
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [sales, setSales] = useState<Sale[]>(() => loadLocalSales());
   const [loadingSales, setLoadingSales] = useState(true);
 
-  const [rateConfig, setRateConfig] = useState<ExchangeRateConfig>({
-    currentRate: 50,
-    mode: 'manual',
-    lastAutoRate: 0,
-    lastUpdatedAt: makeLocalTimestamp(),
-    updatedBy: 'system',
-  });
+  const [rateConfig, setRateConfig] = useState<ExchangeRateConfig>(() =>
+    loadLocalRateConfig()
+  );
   const [rateError, setRateError] = useState<string | null>(null);
+  const [dbSyncWarning, setDbSyncWarning] = useState<string | null>(null);
+  const [dbRecoveryNotice, setDbRecoveryNotice] = useState<string | null>(null);
+  const [syncNonce, setSyncNonce] = useState(0);
 
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [staffModalOpen, setStaffModalOpen] = useState(false);
@@ -141,14 +169,40 @@ function MainApp() {
       }
     );
     return unsubSelf;
-  }, [activeStaff?.uid]);
+  }, [activeStaff?.uid, syncNonce]);
+
+  // 2b. Auto-recover & migrate any locally saved products/sales/rate/staff into Cloud Firestore
+  useEffect(() => {
+    if (!activeStaff) return;
+    let cancelled = false;
+
+    void syncLocalDataToCloud(activeStaff.uid).then((result) => {
+      if (cancelled) return;
+      if (result.recoveredProducts > 0 || result.recoveredSales > 0) {
+        const parts: string[] = [];
+        if (result.recoveredProducts > 0) {
+          parts.push(`${result.recoveredProducts} producto(s)`);
+        }
+        if (result.recoveredSales > 0) {
+          parts.push(`${result.recoveredSales} comprobante(s)`);
+        }
+        setDbRecoveryNotice(
+          `Se recuperaron y sincronizaron ${parts.join(' y ')} desde el respaldo local a la nube.`
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStaff?.uid, syncNonce]);
 
   const isAuthenticated = Boolean(activeStaff);
   const isAdmin = activeStaff?.role === 'admin';
   const activeUserId = activeStaff?.uid || 'unknown';
   const cashierDisplayName = activeStaff?.displayName || 'Usuario';
 
-  // 3. Real-time Products Listener (Cloud Firestore)
+  // 3. Real-time Products Listener (Cloud Firestore with safe local backup fallback)
   useEffect(() => {
     if (!activeStaff) return;
     setLoadingProducts(true);
@@ -160,16 +214,36 @@ function MainApp() {
           id: d.id,
           ...(d.data() as Omit<Product, 'id'>),
         }));
-        setProducts(list);
-        saveLocalProducts(list);
+        if (list.length > 0) {
+          setProducts(list);
+          saveLocalProducts(list);
+        } else {
+          const cached = loadLocalProducts();
+          if (cached.length > 0) {
+            setProducts(cached);
+          } else {
+            setProducts([]);
+          }
+        }
+        setDbSyncWarning(null);
         setLoadingProducts(false);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'products')
+      (err) => {
+        console.error('Products listener error:', err.message);
+        const cached = loadLocalProducts();
+        if (cached.length > 0) {
+          setProducts(cached);
+        }
+        setDbSyncWarning(
+          'No se pudo sincronizar con la base de datos en la nube. Mostrando respaldo local.'
+        );
+        setLoadingProducts(false);
+      }
     );
     return unsubscribe;
-  }, [activeStaff?.uid]);
+  }, [activeStaff?.uid, syncNonce]);
 
-  // 4. Real-time Sales Listener (Cloud Firestore)
+  // 4. Real-time Sales Listener (Cloud Firestore with safe local backup fallback)
   useEffect(() => {
     if (!activeStaff) return;
     setLoadingSales(true);
@@ -190,13 +264,26 @@ function MainApp() {
           const msB = b.createdAt ? b.createdAt.toMillis() : 0;
           return msB - msA;
         });
-        setSales(list);
+        if (list.length > 0) {
+          setSales(list);
+          saveLocalSales(list);
+        } else {
+          const cached = loadLocalSales();
+          setSales(cached.length > 0 ? cached : []);
+        }
         setLoadingSales(false);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'sales')
+      (err) => {
+        console.error('Sales listener error:', err.message);
+        const cached = loadLocalSales();
+        if (cached.length > 0) {
+          setSales(cached);
+        }
+        setLoadingSales(false);
+      }
     );
     return unsubscribe;
-  }, [activeStaff?.uid, isAdmin]);
+  }, [activeStaff?.uid, isAdmin, syncNonce]);
 
   // 5. Real-time TASA del DIA Config (Cloud Firestore)
   useEffect(() => {
@@ -212,20 +299,26 @@ function MainApp() {
           saveLocalRateConfig(data);
         } else if (!didInitRateRef.current) {
           didInitRateRef.current = true;
+          const localRate = loadLocalRateConfig();
           void setDoc(configRef, {
-            currentRate: 50,
+            currentRate: localRate.currentRate > 0 ? localRate.currentRate : 50,
             mode: 'manual',
             lastAutoRate: 0,
             lastUpdatedAt: serverTimestamp(),
             updatedBy: activeStaff.uid,
+          }).catch((e) => {
+            console.warn('Init rate config warning:', e);
           });
         }
       },
-      (err) => handleFirestoreError(err, OperationType.GET, 'exchangeRateConfig/bcv')
+      (err) => {
+        console.error('Rate listener error:', err.message);
+        setRateConfig(loadLocalRateConfig());
+      }
     );
 
     return unsubscribe;
-  }, [activeStaff?.uid]);
+  }, [activeStaff?.uid, syncNonce]);
 
   // 6. Real-time Staff List Listener (Admin Only)
   useEffect(() => {
@@ -245,11 +338,13 @@ function MainApp() {
           }
         }
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'staff')
+      (err) => {
+        console.error('Staff listener error:', err.message);
+      }
     );
 
     return unsubStaff;
-  }, [activeStaff?.uid, isAdmin]);
+  }, [activeStaff?.uid, isAdmin, syncNonce]);
 
   // ── Cloud Database Handlers ──────────────────────────────────────────────────
   const handleSwitchRateMode = async (_mode: RateMode, manualRate?: number) => {
@@ -265,7 +360,9 @@ function MainApp() {
         updatedBy: activeStaff.uid,
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, 'exchangeRateConfig/bcv');
+      const msg = 'No se pudo actualizar la tasa del día en la nube.';
+      setRateError(msg);
+      logAndThrowDbError(err, OperationType.UPDATE, 'exchangeRateConfig/bcv', msg);
     }
   };
 
@@ -276,7 +373,12 @@ function MainApp() {
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'products');
+      logAndThrowDbError(
+        err,
+        OperationType.CREATE,
+        'products',
+        'No se pudo guardar el producto en la base de datos.'
+      );
     }
   };
 
@@ -288,7 +390,12 @@ function MainApp() {
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `products/${id}`);
+      logAndThrowDbError(
+        err,
+        OperationType.UPDATE,
+        `products/${id}`,
+        'No se pudo modificar el producto.'
+      );
     }
   };
 
@@ -299,7 +406,12 @@ function MainApp() {
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `products/${product.id}`);
+      logAndThrowDbError(
+        err,
+        OperationType.UPDATE,
+        `products/${product.id}`,
+        'No se pudo sumar existencia al producto.'
+      );
     }
   };
 
@@ -308,7 +420,12 @@ function MainApp() {
     try {
       await deleteDoc(doc(db, 'products', product.id));
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `products/${product.id}`);
+      logAndThrowDbError(
+        err,
+        OperationType.DELETE,
+        `products/${product.id}`,
+        'No se pudo eliminar el producto.'
+      );
     }
   };
 
@@ -358,7 +475,12 @@ function MainApp() {
       try {
         await batch.commit();
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, 'products');
+        logAndThrowDbError(
+          err,
+          OperationType.WRITE,
+          'products',
+          'No se pudo completar la importación masiva.'
+        );
       }
     }
 
@@ -424,7 +546,12 @@ function MainApp() {
       ) {
         throw err;
       }
-      handleFirestoreError(err, OperationType.WRITE, `sales/${saleRef.id}`);
+      logAndThrowDbError(
+        err,
+        OperationType.WRITE,
+        `sales/${saleRef.id}`,
+        'No se pudo registrar la operación en la base de datos.'
+      );
     }
   };
 
@@ -467,7 +594,18 @@ function MainApp() {
         });
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `sales/${sale.id}`);
+      if (
+        err instanceof Error &&
+        (err.message.includes('ya no existe') || err.message.includes('ya fue anulado'))
+      ) {
+        throw err;
+      }
+      logAndThrowDbError(
+        err,
+        OperationType.UPDATE,
+        `sales/${sale.id}`,
+        'No se pudo anular el documento.'
+      );
     }
   };
 
@@ -483,6 +621,8 @@ function MainApp() {
     setActiveStaff(null);
     setStaffModalOpen(false);
     setActiveTab('pos');
+    setDbSyncWarning(null);
+    setDbRecoveryNotice(null);
     didInitRateRef.current = false;
   };
 
@@ -530,6 +670,35 @@ function MainApp() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
       />
+
+      {(dbSyncWarning || dbRecoveryNotice) && (
+        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4 space-y-2 no-print">
+          {dbRecoveryNotice && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold flex items-center justify-between gap-3">
+              <span>{dbRecoveryNotice}</span>
+              <button
+                type="button"
+                onClick={() => setDbRecoveryNotice(null)}
+                className="px-2 py-0.5 rounded hover:bg-emerald-200/50 dark:hover:bg-emerald-900/50 cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          )}
+          {dbSyncWarning && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-semibold flex items-center justify-between gap-3 flex-wrap">
+              <span>{dbSyncWarning}</span>
+              <button
+                type="button"
+                onClick={() => setSyncNonce((n) => n + 1)}
+                className="px-3 py-1 rounded-lg bg-[#1E3A8A] text-[#FACC15] text-xs font-bold hover:bg-blue-900 cursor-pointer"
+              >
+                Reintentar conexión
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <main className="flex-1 pb-8">
         {activeTab === 'pos' && (

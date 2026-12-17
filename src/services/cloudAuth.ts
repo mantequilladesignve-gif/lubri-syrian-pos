@@ -10,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
@@ -17,6 +18,9 @@ import {
   deleteLocalUser,
   hasLocalAdmin,
   hashPassword,
+  loadLocalProducts,
+  loadLocalRateConfig,
+  loadLocalSales,
   loadLocalUsers,
   recoverLocalAdminPassword,
   resetLocalUserPassword,
@@ -25,8 +29,15 @@ import {
   updateLocalUserRole,
   upsertLocalUserCache,
 } from './localStore';
-import type { LocalUserAccount, StaffMember, StaffRole } from '../types';
-import { makeLocalTimestamp, sanitizeString, STORE_RIF } from '../types';
+import type { LocalUserAccount, ProductCategory, StaffMember, StaffRole } from '../types';
+import {
+  makeLocalTimestamp,
+  PRODUCT_CATEGORIES,
+  roundMoney,
+  sanitizeString,
+  SKU_REGEX,
+  STORE_RIF,
+} from '../types';
 
 function makeStaffUid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -326,3 +337,153 @@ export async function deleteCloudStaffMember(uid: string): Promise<void> {
   await deleteDoc(doc(db, 'staff', uid));
   deleteLocalUser(uid);
 }
+
+function normalizeCategory(raw: string): ProductCategory {
+  if ((PRODUCT_CATEGORIES as readonly string[]).includes(raw)) {
+    return raw as ProductCategory;
+  }
+  if (raw === 'Frenos') return 'Repuestos';
+  return 'Otros';
+}
+
+function sanitizeSku(raw: string, fallbackIndex: number): string {
+  const cleaned = raw
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^A-Za-z0-9_\-./]/g, '');
+  if (cleaned && SKU_REGEX.test(cleaned)) {
+    return cleaned.slice(0, 64);
+  }
+  return `REC-${fallbackIndex + 1}`;
+}
+
+/**
+ * Recovers any products, sales, staff, or rate config stored locally (from v1.01)
+ * and merges missing items safely into Cloud Firestore without overwriting existing cloud data.
+ */
+export async function syncLocalDataToCloud(activeUserId: string): Promise<{
+  recoveredProducts: number;
+  recoveredSales: number;
+}> {
+  let recoveredProducts = 0;
+  let recoveredSales = 0;
+
+  try {
+    await syncLegacyLocalStaffToCloud();
+
+    // 1. Recover any local products missing from Cloud Firestore
+    const localProducts = loadLocalProducts();
+    if (localProducts.length > 0) {
+      const cloudProdSnap = await getDocs(query(collection(db, 'products'), limit(500)));
+      const existingSkus = new Set(
+        cloudProdSnap.docs.map((d) => String((d.data() as { sku?: string }).sku || '').toUpperCase())
+      );
+
+      const missingProducts = localProducts.filter(
+        (p, idx) => !existingSkus.has(sanitizeSku(p.sku, idx).toUpperCase())
+      );
+
+      for (let i = 0; i < missingProducts.length; i += 400) {
+        const chunk = missingProducts.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach((p, idx) => {
+          const ref = doc(collection(db, 'products'));
+          const safeSku = sanitizeSku(p.sku, i + idx);
+          batch.set(ref, {
+            sku: safeSku,
+            name: sanitizeString(p.name || 'Producto', 160) || 'Producto',
+            category: normalizeCategory(p.category),
+            brand: sanitizeString(p.brand || 'Genérico', 80) || 'Genérico',
+            costUsd: roundMoney(Math.max(0, Number(p.costUsd) || 0)),
+            priceUsd: roundMoney(Math.max(0, Number(p.priceUsd) || 0)),
+            stock: Math.max(0, Math.trunc(Number(p.stock) || 0)),
+            minStock: Math.max(0, Math.trunc(Number(p.minStock) || 0)),
+            updatedAt: serverTimestamp(),
+          });
+          recoveredProducts += 1;
+        });
+        await batch.commit();
+      }
+    }
+
+    // 2. Recover local daily rate if Cloud config doesn't exist yet
+    const rateRef = doc(db, 'exchangeRateConfig', 'bcv');
+    const rateSnap = await getDoc(rateRef);
+    if (!rateSnap.exists()) {
+      const localRate = loadLocalRateConfig();
+      if (localRate.currentRate > 0) {
+        await setDoc(rateRef, {
+          currentRate: roundMoney(localRate.currentRate),
+          mode: 'manual',
+          lastAutoRate: 0,
+          lastUpdatedAt: serverTimestamp(),
+          updatedBy: activeUserId,
+        });
+      }
+    }
+
+    // 3. Recover any local sales missing from Cloud Firestore
+    const localSales = loadLocalSales();
+    if (localSales.length > 0) {
+      const [cloudSalesSnap, cloudStaffSnap] = await Promise.all([
+        getDocs(query(collection(db, 'sales'), limit(500))),
+        getDocs(query(collection(db, 'staff'), limit(100))),
+      ]);
+      const existingReceipts = new Set(
+        cloudSalesSnap.docs.map((d) =>
+          String((d.data() as { receiptNumber?: string }).receiptNumber || '')
+        )
+      );
+      const validStaffUids = new Set(cloudStaffSnap.docs.map((d) => d.id));
+
+      const missingSales = localSales.filter(
+        (s) => s.receiptNumber && !existingReceipts.has(s.receiptNumber) && s.items.length > 0
+      );
+
+      for (let i = 0; i < missingSales.length; i += 400) {
+        const chunk = missingSales.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const s of chunk) {
+          const ref = doc(collection(db, 'sales'));
+          const safeUserId = validStaffUids.has(s.userId) ? s.userId : activeUserId;
+          batch.set(ref, {
+            receiptNumber: sanitizeString(s.receiptNumber, 32),
+            documentType: s.documentType || 'Venta',
+            items: s.items.slice(0, 100).map((it) => ({
+              productId: sanitizeString(it.productId || 'migrated', 128) || 'migrated',
+              sku: sanitizeString(it.sku || 'SKU', 64) || 'SKU',
+              productName: sanitizeString(it.productName || 'Producto', 160) || 'Producto',
+              quantity: Math.max(1, Math.trunc(Number(it.quantity) || 1)),
+              unitPriceUsd: roundMoney(Math.max(0, Number(it.unitPriceUsd) || 0)),
+              subtotalUsd: roundMoney(Math.max(0, Number(it.subtotalUsd) || 0)),
+            })),
+            totalUsd: roundMoney(Math.max(0, Number(s.totalUsd) || 0)),
+            bcvRateUsed: roundMoney(Math.max(0.01, Number(s.bcvRateUsed) || 1)),
+            rateSource: s.rateSource === 'auto_bcv' ? 'auto_bcv' : 'manual',
+            totalBs: roundMoney(Math.max(0, Number(s.totalBs) || 0)),
+            paymentMethod: s.paymentMethod || 'Efectivo USD',
+            cashReceived: roundMoney(Math.max(0, Number(s.cashReceived) || 0)),
+            changeAmount: roundMoney(Math.max(0, Number(s.changeAmount) || 0)),
+            ...(s.usdPaid !== undefined ? { usdPaid: roundMoney(Math.max(0, s.usdPaid)) } : {}),
+            ...(s.bsPaid !== undefined ? { bsPaid: roundMoney(Math.max(0, s.bsPaid)) } : {}),
+            ...(s.paymentReference
+              ? { paymentReference: sanitizeString(s.paymentReference, 64) }
+              : {}),
+            status: 'completed',
+            createdAt: serverTimestamp(),
+            userId: safeUserId,
+            cashierName: sanitizeString(s.cashierName || 'Usuario', 100) || 'Usuario',
+          });
+          recoveredSales += 1;
+        }
+        await batch.commit();
+      }
+    }
+  } catch (err) {
+    console.warn('Local-to-cloud recovery deferred:', err);
+  }
+
+  return { recoveredProducts, recoveredSales };
+}
+

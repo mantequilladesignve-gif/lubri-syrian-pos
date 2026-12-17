@@ -70,9 +70,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
   const [customRestockTarget, setCustomRestockTarget] = useState<Product | null>(null);
   const [restockQty, setRestockQty] = useState('10');
+  const [restockError, setRestockError] = useState<string | null>(null);
+  const [restocking, setRestocking] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Excel Bulk Import State
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -83,6 +88,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   } | null>(null);
   const [importing, setImporting] = useState(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const activeRate = rateConfig.currentRate > 0 ? rateConfig.currentRate : 1;
 
@@ -135,13 +141,34 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
     setModalOpen(true);
   };
 
+  const handleQuickRestockClick = async (product: Product, addAmount: number) => {
+    setActionError(null);
+    try {
+      await onQuickRestock(product, addAmount);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'No se pudo actualizar la existencia.'
+      );
+    }
+  };
+
   const handleCustomRestockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customRestockTarget) return;
+    if (!customRestockTarget || restocking) return;
     const qty = Math.trunc(Number(restockQty));
     if (!Number.isFinite(qty) || qty <= 0) return;
-    await onQuickRestock(customRestockTarget, qty);
-    setCustomRestockTarget(null);
+    setRestockError(null);
+    setRestocking(true);
+    try {
+      await onQuickRestock(customRestockTarget, qty);
+      setCustomRestockTarget(null);
+    } catch (err) {
+      setRestockError(
+        err instanceof Error ? err.message : 'No se pudo sumar existencia al producto.'
+      );
+    } finally {
+      setRestocking(false);
+    }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -180,6 +207,10 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
         await onCreateProduct(payload);
       }
       setModalOpen(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'No se pudo guardar el producto en el sistema.'
+      );
     } finally {
       setSaving(false);
     }
@@ -187,10 +218,15 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget || !isAdmin || deleting) return;
+    setDeleteError(null);
     setDeleting(true);
     try {
       await onDeleteProduct(deleteTarget);
       setDeleteTarget(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'No se pudo eliminar el producto.'
+      );
     } finally {
       setDeleting(false);
     }
@@ -201,6 +237,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
     e.target.value = '';
     if (!file) return;
     setImportFeedback(null);
+    setImportError(null);
     try {
       const parsed = await parseInventoryExcelFile(file);
       setImportPreview({
@@ -209,7 +246,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
         errors: parsed.errors,
       });
     } catch (err) {
-      setImportFeedback(
+      setActionError(
         err instanceof Error ? err.message : 'No se pudo leer el archivo Excel.'
       );
     }
@@ -217,12 +254,17 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 
   const handleConfirmBulkImport = async () => {
     if (!importPreview || importPreview.items.length === 0 || importing) return;
+    setImportError(null);
     setImporting(true);
     try {
       const { createdCount, updatedCount } = await onBulkImport(importPreview.items);
       setImportPreview(null);
       setImportFeedback(
         `Importación completada: ${createdCount} producto(s) nuevo(s) y ${updatedCount} existencia(s) actualizada(s).`
+      );
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : 'No se pudo completar la importación.'
       );
     } finally {
       setImporting(false);
@@ -288,6 +330,22 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs font-semibold flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {actionError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-red-700 dark:text-red-300 hover:text-red-900 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {importFeedback && (
         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold flex items-center justify-between gap-3">
@@ -456,7 +514,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => onQuickRestock(product, 1)}
+                            onClick={() => handleQuickRestockClick(product, 1)}
                             className="px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-[#1E3A8A] dark:text-[#38BDF8] font-mono text-xs font-bold cursor-pointer"
                             title="Sumar 1 unidad a la existencia"
                           >
@@ -464,7 +522,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onQuickRestock(product, 5)}
+                            onClick={() => handleQuickRestockClick(product, 5)}
                             className="px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-[#1E3A8A] dark:text-[#38BDF8] font-mono text-xs font-bold cursor-pointer"
                             title="Sumar 5 unidades a la existencia"
                           >
@@ -475,6 +533,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                             onClick={() => {
                               setCustomRestockTarget(product);
                               setRestockQty('10');
+                              setRestockError(null);
                             }}
                             className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
                           >
@@ -492,7 +551,10 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setDeleteTarget(product)}
+                                onClick={() => {
+                                  setDeleteTarget(product);
+                                  setDeleteError(null);
+                                }}
                                 className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                                 title="Eliminar ítem (Solo Administrador)"
                               >
@@ -700,6 +762,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
               {customRestockTarget.name}
             </p>
             <form onSubmit={handleCustomRestockSubmit} className="mt-4 space-y-4">
+              {restockError && (
+                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs">
+                  {restockError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Unidades recibidas a sumar (Actual: {customRestockTarget.stock})
@@ -724,9 +791,10 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold cursor-pointer"
+                  disabled={restocking}
+                  className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
-                  Sumar al Stock
+                  {restocking ? 'Guardando...' : 'Sumar al Stock'}
                 </button>
               </div>
             </form>
@@ -744,6 +812,11 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
             <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
               ¿Confirmas eliminar <span className="font-semibold">{deleteTarget.name}</span> ({deleteTarget.sku})? Esta acción solo está permitida para el Administrador.
             </p>
+            {deleteError && (
+              <div className="mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs">
+                {deleteError}
+              </div>
+            )}
             <div className="mt-5 flex items-center justify-end gap-2">
               <button
                 type="button"
@@ -808,6 +881,12 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Los SKU nuevos se crearán en el inventario; los SKU existentes sumarán las unidades indicadas en la columna Stock.
               </p>
+
+              {importError && (
+                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs">
+                  {importError}
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
