@@ -148,6 +148,41 @@
           "maxLength": 64,
           "description": "Optional Pago Móvil or POS reference"
         },
+        "customerName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional client name for Nota de Entrega or Presupuesto"
+        },
+        "customerAddress": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional client tax domicile for Nota de Entrega or Presupuesto"
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional expiration/due date string"
+        },
+        "subtotalUsd": {
+          "type": "number",
+          "description": "Gross subtotal in USD before tax"
+        },
+        "subtotalBs": {
+          "type": "number",
+          "description": "Gross subtotal in Bs. before tax"
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Optional tax percentage applied (e.g. 16)"
+        },
+        "taxAmountUsd": {
+          "type": "number",
+          "description": "Optional tax amount in USD"
+        },
+        "taxAmountBs": {
+          "type": "number",
+          "description": "Optional tax amount in Bs."
+        },
         "status": {
           "type": "string",
           "enum": ["completed", "voided"],

@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  html.dark body {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  /* Thermal Ticket: Roccia RC-5801 (58mm roll) */
+  body:not(.print-report-mode):not(.print-half-letter-mode) #printable-receipt,
+  body:not(.print-report-mode):not(.print-half-letter-mode) #printable-receipt * {
+    visibility: visible !important;
+  }
+
+  body:not(.print-report-mode):not(.print-half-letter-mode) #printable-receipt {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 54mm !important;
+    max-width: 58mm !important;
+    margin: 0 !important;
+    padding: 2mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10px !important;
+    line-height: 1.25 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* Half-Letter Landscape: Nota de Entrega & Presupuesto (8.5in x 5.5in) */
+  body.print-half-letter-mode #printable-half-letter,
+  body.print-half-letter-mode #printable-half-letter * {
+    visibility: visible !important;
+  }
+
+  body.print-half-letter-mode #printable-half-letter {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 204mm !important;
+    max-width: 100% !important;
+    min-height: 126mm !important;
+    margin: 0 !important;
+    padding: 4mm 6mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* Report print: HP LaserJet P1005 (Carta / A4 Monochrome) */
+  body.print-report-mode #printable-report,
+  body.print-report-mode #printable-report * {
+    visibility: visible !important;
+  }
+
+  body.print-report-mode #printable-report {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 6mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

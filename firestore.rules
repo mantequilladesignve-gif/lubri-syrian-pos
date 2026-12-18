@@ -66,9 +66,12 @@ service cloud.firestore {
           'status', 'createdAt', 'userId', 'cashierName'
         ])
         && data.keys().hasOnly([
-          'receiptNumber', 'documentType', 'items', 'totalUsd', 'bcvRateUsed', 'rateSource',
+          'receiptNumber', 'documentType', 'items',
+          'subtotalUsd', 'subtotalBs', 'taxRate', 'taxAmountUsd', 'taxAmountBs',
+          'totalUsd', 'bcvRateUsed', 'rateSource',
           'totalBs', 'paymentMethod', 'cashReceived', 'changeAmount',
           'usdPaid', 'bsPaid', 'paymentReference',
+          'customerName', 'customerAddress', 'dueDate',
           'status', 'createdAt', 'userId', 'cashierName',
           'voidedAt', 'voidedBy', 'voidReason'
         ])
@@ -84,6 +87,11 @@ service cloud.firestore {
         && data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 10000
         && data.items[0].unitPriceUsd is number && data.items[0].unitPriceUsd >= 0
         && data.items[0].subtotalUsd is number && data.items[0].subtotalUsd >= 0
+        && (!('subtotalUsd' in data) || (data.subtotalUsd is number && data.subtotalUsd >= 0 && data.subtotalUsd <= 10000000))
+        && (!('subtotalBs' in data) || (data.subtotalBs is number && data.subtotalBs >= 0 && data.subtotalBs <= 1000000000000))
+        && (!('taxRate' in data) || (data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 100))
+        && (!('taxAmountUsd' in data) || (data.taxAmountUsd is number && data.taxAmountUsd >= 0 && data.taxAmountUsd <= 10000000))
+        && (!('taxAmountBs' in data) || (data.taxAmountBs is number && data.taxAmountBs >= 0 && data.taxAmountBs <= 1000000000000))
         && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 10000000
         && data.bcvRateUsed is number && data.bcvRateUsed > 0 && data.bcvRateUsed <= 100000000
         && data.rateSource in ['auto_bcv', 'manual']
@@ -94,6 +102,9 @@ service cloud.firestore {
         && (!('usdPaid' in data) || (data.usdPaid is number && data.usdPaid >= 0))
         && (!('bsPaid' in data) || (data.bsPaid is number && data.bsPaid >= 0))
         && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 64))
+        && (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 160))
+        && (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 240))
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
         && data.status in ['completed', 'voided']
         && data.createdAt is timestamp
         && data.userId is string && isValidId(data.userId)
