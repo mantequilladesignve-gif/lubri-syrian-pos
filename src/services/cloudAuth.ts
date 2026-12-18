@@ -458,6 +458,11 @@ export async function syncLocalDataToCloud(activeUserId: string): Promise<{
               unitPriceUsd: roundMoney(Math.max(0, Number(it.unitPriceUsd) || 0)),
               subtotalUsd: roundMoney(Math.max(0, Number(it.subtotalUsd) || 0)),
             })),
+            ...(s.subtotalUsd !== undefined ? { subtotalUsd: roundMoney(Math.max(0, s.subtotalUsd)) } : {}),
+            ...(s.subtotalBs !== undefined ? { subtotalBs: roundMoney(Math.max(0, s.subtotalBs)) } : {}),
+            ...(s.taxRate !== undefined ? { taxRate: roundMoney(Math.max(0, s.taxRate)) } : {}),
+            ...(s.taxAmountUsd !== undefined ? { taxAmountUsd: roundMoney(Math.max(0, s.taxAmountUsd)) } : {}),
+            ...(s.taxAmountBs !== undefined ? { taxAmountBs: roundMoney(Math.max(0, s.taxAmountBs)) } : {}),
             totalUsd: roundMoney(Math.max(0, Number(s.totalUsd) || 0)),
             bcvRateUsed: roundMoney(Math.max(0.01, Number(s.bcvRateUsed) || 1)),
             rateSource: s.rateSource === 'auto_bcv' ? 'auto_bcv' : 'manual',
@@ -470,6 +475,13 @@ export async function syncLocalDataToCloud(activeUserId: string): Promise<{
             ...(s.paymentReference
               ? { paymentReference: sanitizeString(s.paymentReference, 64) }
               : {}),
+            ...(s.customerName
+              ? { customerName: sanitizeString(s.customerName, 160) }
+              : {}),
+            ...(s.customerAddress
+              ? { customerAddress: sanitizeString(s.customerAddress, 240) }
+              : {}),
+            ...(s.dueDate ? { dueDate: sanitizeString(s.dueDate, 32) } : {}),
             status: 'completed',
             createdAt: serverTimestamp(),
             userId: safeUserId,

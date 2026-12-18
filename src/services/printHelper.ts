@@ -14,11 +14,26 @@ function setDynamicPageRule(cssRule: string): void {
 
 export function printThermalReceipt58mm(): void {
   document.body.classList.remove('print-report-mode');
+  document.body.classList.remove('print-half-letter-mode');
   setDynamicPageRule('@media print { @page { size: 58mm auto; margin: 1.5mm; } }');
   window.print();
 }
 
+export function printHalfLetterLandscape(): void {
+  document.body.classList.remove('print-report-mode');
+  document.body.classList.add('print-half-letter-mode');
+  setDynamicPageRule('@media print { @page { size: 8.5in 5.5in; margin: 5mm; } }');
+  const cleanup = () => {
+    document.body.classList.remove('print-half-letter-mode');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  window.setTimeout(cleanup, 1200);
+}
+
 export function printLaserReportLetter(): void {
+  document.body.classList.remove('print-half-letter-mode');
   document.body.classList.add('print-report-mode');
   setDynamicPageRule('@media print { @page { size: letter portrait; margin: 12mm; } }');
   const cleanup = () => {
@@ -82,6 +97,15 @@ export function buildReceipt58mmLines(sale: Sale): string[] {
   }
 
   lines.push('--------------------------------');
+  if (sale.taxRate && sale.taxRate > 0 && sale.taxAmountBs !== undefined) {
+    const grossUsd = sale.subtotalUsd ?? sale.totalUsd;
+    const grossBs = sale.subtotalBs ?? sale.totalBs;
+    lines.push(`${padRight('BRUTO USD:', 16)}${padLeft(formatUsd(grossUsd), 16)}`);
+    lines.push(`${padRight('BRUTO BS.:', 14)}${padLeft(formatBs(grossBs), 18)}`);
+    lines.push(
+      `${padRight(`IMP (${sale.taxRate}%):`, 14)}${padLeft(formatBs(sale.taxAmountBs), 18)}`
+    );
+  }
   lines.push(`${padRight('TOTAL USD:', 16)}${padLeft(formatUsd(sale.totalUsd), 16)}`);
   lines.push(`${padRight('TOTAL BS.:', 14)}${padLeft(formatBs(sale.totalBs), 18)}`);
 

@@ -67,11 +67,17 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const [mixUsdInput, setMixUsdInput] = useState('');
   const [mixBsInput, setMixBsInput] = useState('');
   const [paymentRef, setPaymentRef] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [applyTax, setApplyTax] = useState(false);
+  const [taxRateInput, setTaxRateInput] = useState('16');
   const [processing, setProcessing] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const activeRate = rateConfig.currentRate > 0 ? rateConfig.currentRate : 1;
   const isQuote = documentType === 'Presupuesto';
+  const isHalfLetterDoc = documentType === 'Nota de Entrega' || documentType === 'Presupuesto';
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -96,7 +102,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     return map;
   }, [cart]);
 
-  const totalUsd = useMemo(
+  const subtotalUsd = useMemo(
     () =>
       roundMoney(
         cart.reduce((sum, entry) => sum + entry.product.priceUsd * entry.quantity, 0)
@@ -104,7 +110,34 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     [cart]
   );
 
-  const totalBs = useMemo(() => roundMoney(totalUsd * activeRate), [totalUsd, activeRate]);
+  const subtotalBs = useMemo(() => roundMoney(subtotalUsd * activeRate), [subtotalUsd, activeRate]);
+
+  const effectiveTaxRate = useMemo(() => {
+    if (!isHalfLetterDoc || !applyTax) return 0;
+    const parsed = Number(taxRateInput.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return roundMoney(Math.min(100, parsed));
+  }, [isHalfLetterDoc, applyTax, taxRateInput]);
+
+  const taxAmountUsd = useMemo(
+    () => (effectiveTaxRate > 0 ? roundMoney(subtotalUsd * (effectiveTaxRate / 100)) : 0),
+    [subtotalUsd, effectiveTaxRate]
+  );
+
+  const taxAmountBs = useMemo(
+    () => (effectiveTaxRate > 0 ? roundMoney(subtotalBs * (effectiveTaxRate / 100)) : 0),
+    [subtotalBs, effectiveTaxRate]
+  );
+
+  const totalUsd = useMemo(
+    () => roundMoney(subtotalUsd + taxAmountUsd),
+    [subtotalUsd, taxAmountUsd]
+  );
+
+  const totalBs = useMemo(
+    () => roundMoney(subtotalBs + taxAmountBs),
+    [subtotalBs, taxAmountBs]
+  );
 
   const paymentComputation = useMemo(() => {
     if (isQuote) {
@@ -241,10 +274,23 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       subtotalUsd: roundMoney(entry.product.priceUsd * entry.quantity),
     }));
 
+    const cleanCustomerName = isHalfLetterDoc ? sanitizeString(customerName, 160) : '';
+    const cleanCustomerAddress = isHalfLetterDoc ? sanitizeString(customerAddress, 240) : '';
+    const cleanDueDate = isHalfLetterDoc ? sanitizeString(dueDate, 32) : '';
+
     const draft: SaleDraft = {
       receiptNumber,
       documentType,
       items: saleItems,
+      subtotalUsd,
+      subtotalBs,
+      ...(effectiveTaxRate > 0
+        ? {
+            taxRate: effectiveTaxRate,
+            taxAmountUsd,
+            taxAmountBs,
+          }
+        : {}),
       totalUsd,
       bcvRateUsed: roundMoney(activeRate),
       rateSource,
@@ -261,6 +307,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       ...(paymentRef.trim() && !isQuote
         ? { paymentReference: sanitizeString(paymentRef, 64) }
         : {}),
+      ...(cleanCustomerName ? { customerName: cleanCustomerName } : {}),
+      ...(cleanCustomerAddress ? { customerAddress: cleanCustomerAddress } : {}),
+      ...(cleanDueDate ? { dueDate: cleanDueDate } : {}),
       userId,
       cashierName: sanitizeString(cashierName || 'Usuario', 100),
     };
@@ -272,6 +321,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       setMixUsdInput('');
       setMixBsInput('');
       setPaymentRef('');
+      setCustomerName('');
+      setCustomerAddress('');
+      setDueDate('');
+      setApplyTax(false);
+      setTaxRateInput('16');
       onSaleCompleted(completedSale);
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : 'No se pudo procesar la operación.');
@@ -471,6 +525,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 type="button"
                 onClick={() => {
                   setDocumentType(docType);
+                  if (docType === 'Venta') {
+                    setApplyTax(false);
+                  }
                   setCheckoutError(null);
                 }}
                 className={`py-2 px-2 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
@@ -485,8 +542,73 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           </div>
           {isQuote && (
             <p className="mt-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-md px-2.5 py-1.5">
-              Modo Presupuesto: genera el documento para imprimir sin descontar inventario.
+              Modo Presupuesto: genera el documento en formato media carta sin descontar inventario.
             </p>
+          )}
+          {isHalfLetterDoc && (
+            <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2.5">
+              <div className="text-[11px] font-bold text-[#1E3A8A] dark:text-[#38BDF8]">
+                Datos del documento (solo llenar si lo solicitan)
+              </div>
+              <input
+                type="text"
+                maxLength={160}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Cliente (opcional)"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+              />
+              <input
+                type="text"
+                maxLength={240}
+                value={customerAddress}
+                onChange={(e) => setCustomerAddress(e.target.value)}
+                placeholder="Domicilio fiscal (opcional)"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+              />
+              <div className="grid grid-cols-2 gap-2 items-center">
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                    Fecha vence (opcional)
+                  </label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                  />
+                </div>
+                <div className="pt-3.5">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={applyTax}
+                      onChange={(e) => setApplyTax(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#38BDF8]"
+                    />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Impuesto
+                    </span>
+                    {applyTax && (
+                      <div className="inline-flex items-center gap-0.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={taxRateInput}
+                          onChange={(e) => setTaxRateInput(e.target.value)}
+                          className="w-12 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-xs text-right tabular-nums"
+                        />
+                        <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                          %
+                        </span>
+                      </div>
+                    )}
+                  </label>
+                </div>
+              </div>
+            </div>
           )}
         </div>
 
@@ -549,6 +671,22 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               {formatBs(activeRate)}
             </span>
           </div>
+          {effectiveTaxRate > 0 && (
+            <>
+              <div className="flex items-baseline justify-between text-xs text-slate-600 dark:text-slate-300">
+                <span>Total Bruto</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatUsd(subtotalUsd)} · {formatBs(subtotalBs)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between text-xs text-[#1E3A8A] dark:text-[#38BDF8] font-semibold">
+                <span>Impuesto ({effectiveTaxRate}%)</span>
+                <span className="font-mono tabular-nums">
+                  +{formatUsd(taxAmountUsd)} · {formatBs(taxAmountBs)}
+                </span>
+              </div>
+            </>
+          )}
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Total USD</span>
             <span className="font-mono text-2xl font-extrabold text-[#1E3A8A] dark:text-[#38BDF8] tabular-nums">
