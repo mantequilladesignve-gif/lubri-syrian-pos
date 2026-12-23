@@ -52,7 +52,7 @@
     overflow: visible !important;
   }
 
-  /* Thermal Ticket: Roccia RC-5801 (Exact 58mm roll, 2 copies) */
+  /* Thermal Ticket: Roccia RC-5801 (58mm roll -> 44mm safe print-head width, 2 copies) */
   body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt,
   body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt * {
     visibility: visible !important;
@@ -62,16 +62,17 @@
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
-    width: 58mm !important;
-    max-width: 58mm !important;
+    width: 44mm !important;
+    max-width: 44mm !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 9.5px !important;
-    line-height: 1.22 !important;
+    font-size: 8.5px !important;
+    line-height: 1.2 !important;
     box-shadow: none !important;
     border: none !important;
+    box-sizing: border-box !important;
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-copy-only-print {
@@ -79,22 +80,29 @@
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-ticket-copy {
-    width: 58mm !important;
-    padding: 2mm 2.5mm !important;
+    width: 44mm !important;
+    max-width: 44mm !important;
+    padding: 1.5mm 1mm !important;
+    margin: 0 !important;
     box-sizing: border-box !important;
+    overflow: hidden !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-cut-divider {
-    width: 58mm !important;
-    padding: 3.5mm 2mm !important;
+    width: 44mm !important;
+    max-width: 44mm !important;
+    padding: 2.5mm 0.5mm !important;
     text-align: center !important;
-    font-size: 8px !important;
+    font-size: 7.5px !important;
     font-family: var(--font-mono) !important;
     border-top: 1px dashed #000000 !important;
     border-bottom: 1px dashed #000000 !important;
-    margin: 2.5mm 0 !important;
+    margin: 2mm 0 !important;
+    box-sizing: border-box !important;
     break-inside: avoid !important;
   }
 

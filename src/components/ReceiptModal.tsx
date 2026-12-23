@@ -17,7 +17,7 @@ import {
   STORE_PRINT_RIF,
 } from '../types';
 import { formatAmountInWordsBs } from '../utils/numberToWordsEs';
-import { LubriSyrianBrand } from './LubriSyrianLogo';
+import { LubriSyrianMark } from './LubriSyrianLogo';
 
 interface ReceiptModalProps {
   sale: Sale | null;
@@ -51,7 +51,7 @@ function formatOptionalDueDate(raw?: string): string {
 interface ThermalTicketCopyProps {
   sale: Sale;
   docTitle: string;
-  saleDate: string;
+  saleDateShort: string;
   copyLabel: 'ORIGINAL - CLIENTE' | 'COPIA - TIENDA';
   extraClassName?: string;
 }
@@ -59,114 +59,116 @@ interface ThermalTicketCopyProps {
 const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
   sale,
   docTitle,
-  saleDate,
+  saleDateShort,
   copyLabel,
   extraClassName = '',
 }) => (
-  <div className={`thermal-ticket-copy p-4 bg-white text-black ${extraClassName}`}>
-    <div className="flex flex-col items-center text-center pb-2 border-b border-dashed border-slate-500 print:border-black">
-      <LubriSyrianBrand size="sm" showRif />
-      <p className="text-[10px] text-slate-600 print:text-black mt-0.5">
+  <div className={`thermal-ticket-copy px-3 py-3 bg-white text-black font-sans ${extraClassName}`}>
+    <div className="flex flex-col items-center text-center pb-1.5 border-b border-dashed border-black">
+      <div className="flex items-center justify-center gap-1.5">
+        <LubriSyrianMark className="w-6 h-6 shrink-0" />
+        <span className="text-xs font-black tracking-tight text-black">LUBRI SYRIAN</span>
+      </div>
+      <div className="font-mono text-[8.5px] font-bold text-black mt-0.5">
+        RIF: J-29768741-6
+      </div>
+      <div className="text-[8px] text-black leading-tight">
         Moto Partes y Lubricantes
-      </p>
-      <div className="mt-1 font-mono text-[10px] font-extrabold tracking-wide text-[#1E3A8A] print:text-black">
+      </div>
+      <div className="mt-1 font-mono text-[8.5px] font-extrabold tracking-tight text-black uppercase">
         {docTitle}
       </div>
-      <div className="mt-0.5 font-mono text-[9px] font-bold tracking-wider text-slate-600 print:text-black uppercase">
-        *** {copyLabel} ***
+      <div className="font-mono text-[7.5px] font-bold text-black uppercase">
+        [{copyLabel}]
       </div>
       {sale.status === 'voided' && (
-        <div className="mt-1 px-2 py-0.5 border border-red-700 text-red-800 print:text-black font-bold text-[9px] uppercase tracking-wider">
-          Documento Anulado
+        <div className="mt-0.5 px-1.5 py-0.5 border border-black text-black font-bold text-[7.5px] uppercase">
+          ANULADO
         </div>
       )}
     </div>
 
-    <div className="py-2 border-b border-dashed border-slate-500 print:border-black text-[10px] space-y-0.5">
-      <div className="flex justify-between gap-2">
-        <span className="text-slate-600 print:text-black">Documento:</span>
-        <span className="font-mono font-bold tabular-nums">{sale.receiptNumber}</span>
+    <div className="py-1.5 border-b border-dashed border-black text-[8.5px] space-y-0.5 leading-tight">
+      <div className="flex justify-between gap-1">
+        <span className="font-semibold shrink-0">Doc:</span>
+        <span className="font-mono font-bold text-right">{sale.receiptNumber}</span>
       </div>
-      <div className="flex justify-between gap-2">
-        <span className="text-slate-600 print:text-black">Fecha:</span>
-        <span className="font-mono tabular-nums text-right">{saleDate}</span>
+      <div className="flex justify-between gap-1">
+        <span className="font-semibold shrink-0">Fecha:</span>
+        <span className="font-mono text-right">{saleDateShort}</span>
       </div>
-      <div className="flex justify-between gap-2">
-        <span className="text-slate-600 print:text-black">Atendido:</span>
-        <span className="font-medium truncate max-w-[140px] text-right">{sale.cashierName}</span>
+      <div className="flex justify-between gap-1">
+        <span className="font-semibold shrink-0">Caja:</span>
+        <span className="font-medium text-right truncate">{sale.cashierName}</span>
       </div>
-      <div className="flex justify-between gap-2">
-        <span className="text-slate-600 print:text-black">TASA del DIA:</span>
-        <span className="font-mono font-semibold tabular-nums">
+      <div className="flex justify-between gap-1">
+        <span className="font-semibold shrink-0">TASA DIA:</span>
+        <span className="font-mono font-bold text-right">
           {formatBs(sale.bcvRateUsed)}
         </span>
       </div>
     </div>
 
-    <div className="py-2 border-b border-dashed border-slate-500 print:border-black">
-      <div className="grid grid-cols-12 text-[9px] font-bold text-slate-600 print:text-black pb-1">
-        <span className="col-span-2">Cant</span>
-        <span className="col-span-6">Descripción</span>
-        <span className="col-span-4 text-right">Subtotal</span>
+    <div className="py-1.5 border-b border-dashed border-black">
+      <div className="flex justify-between text-[8px] font-bold text-black pb-1 border-b border-dotted border-black/40">
+        <span>Cant / Artículo</span>
+        <span>Subtotal</span>
       </div>
-      <div className="space-y-1">
+      <div className="space-y-1.5 pt-1">
         {sale.items.map((item, idx) => (
           <div
             key={`${copyLabel}-${item.productId}-${idx}`}
-            className="grid grid-cols-12 text-[9.5px] items-start leading-tight"
+            className="text-[8.5px] leading-tight"
           >
-            <span className="col-span-2 font-mono tabular-nums font-bold">{item.quantity}x</span>
-            <div className="col-span-6 pr-1">
-              <div className="font-semibold text-black">{item.productName}</div>
-              <div className="font-mono text-[8.5px] text-slate-600 print:text-black tabular-nums">
-                {formatUsd(item.unitPriceUsd)} c/u
-              </div>
+            <div className="font-bold text-black break-words">
+              {item.quantity}x {item.productName}
             </div>
-            <span className="col-span-4 text-right font-mono font-bold tabular-nums">
-              {formatUsd(item.subtotalUsd)}
-            </span>
+            <div className="flex justify-between gap-1 font-mono text-[8px] text-black pl-2 tabular-nums">
+              <span>{formatUsd(item.unitPriceUsd)} c/u</span>
+              <span className="font-bold">{formatUsd(item.subtotalUsd)}</span>
+            </div>
           </div>
         ))}
       </div>
     </div>
 
-    <div className="py-2 border-b border-dashed border-slate-500 print:border-black space-y-0.5">
-      <div className="flex justify-between items-baseline">
-        <span className="text-[10.5px] font-bold text-black">TOTAL USD</span>
-        <span className="font-mono text-sm font-extrabold text-[#1E3A8A] print:text-black tabular-nums">
+    <div className="py-1.5 border-b border-dashed border-black space-y-0.5 text-[9px]">
+      <div className="flex justify-between items-baseline gap-1">
+        <span className="font-bold text-black">TOTAL USD:</span>
+        <span className="font-mono text-[10px] font-extrabold text-black tabular-nums">
           {formatUsd(sale.totalUsd)}
         </span>
       </div>
-      <div className="flex justify-between items-baseline">
-        <span className="text-[10.5px] font-bold text-black">TOTAL BS.</span>
-        <span className="font-mono text-xs font-extrabold text-black tabular-nums">
+      <div className="flex justify-between items-baseline gap-1">
+        <span className="font-bold text-black">TOTAL BS.:</span>
+        <span className="font-mono text-[9.5px] font-extrabold text-black tabular-nums">
           {formatBs(sale.totalBs)}
         </span>
       </div>
     </div>
 
-    <div className="pt-2 text-[9.5px] space-y-0.5">
-      <div className="flex justify-between">
-        <span className="text-slate-600 print:text-black">Pago:</span>
-        <span className="font-bold text-black">{sale.paymentMethod}</span>
+    <div className="pt-1.5 text-[8.5px] space-y-0.5 leading-tight">
+      <div className="flex justify-between gap-1">
+        <span className="font-semibold shrink-0">Pago:</span>
+        <span className="font-bold text-right">{sale.paymentMethod}</span>
       </div>
 
       {sale.paymentMethod === 'Mixto' && (
         <>
-          <div className="flex justify-between">
-            <span className="text-slate-600 print:text-black">Abono USD:</span>
+          <div className="flex justify-between gap-1">
+            <span>Abono USD:</span>
             <span className="font-mono tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-600 print:text-black">Abono Bs.:</span>
+          <div className="flex justify-between gap-1">
+            <span>Abono Bs.:</span>
             <span className="font-mono tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
           </div>
         </>
       )}
 
       {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
-        <div className="flex justify-between">
-          <span className="text-slate-600 print:text-black">Recibido:</span>
+        <div className="flex justify-between gap-1">
+          <span>Recibido:</span>
           <span className="font-mono tabular-nums">
             {sale.paymentMethod === 'Efectivo Bs.'
               ? formatBs(sale.cashReceived)
@@ -176,7 +178,7 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
       )}
 
       {sale.changeAmount > 0 && (
-        <div className="flex justify-between font-bold text-emerald-700 print:text-black">
+        <div className="flex justify-between gap-1 font-bold text-black">
           <span>Vuelto:</span>
           <span className="font-mono tabular-nums">
             {sale.paymentMethod === 'Efectivo Bs.'
@@ -187,15 +189,17 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
       )}
 
       {sale.paymentReference && (
-        <div className="flex justify-between">
-          <span className="text-slate-600 print:text-black">Ref.:</span>
-          <span className="font-mono tabular-nums">{sale.paymentReference}</span>
+        <div className="flex justify-between gap-1">
+          <span>Ref.:</span>
+          <span className="font-mono tabular-nums text-right">{sale.paymentReference}</span>
         </div>
       )}
     </div>
 
-    <p className="mt-2.5 text-center text-[9px] font-medium text-slate-600 print:text-black">
-      ¡Gracias por su preferencia en LUBRI SYRIAN!
+    <p className="mt-2 text-center text-[8px] font-bold text-black leading-tight">
+      ¡Gracias por su preferencia!
+      <br />
+      LUBRI SYRIAN
     </p>
   </div>
 );
@@ -363,12 +367,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
       ? 'Nota de entrega'
       : docType === 'Presupuesto'
         ? 'Presupuesto'
-        : 'FACTURA / COMPROBANTE DE VENTA';
+        : 'COMPROBANTE DE VENTA';
 
   const createdDateObj = sale.createdAt ? sale.createdAt.toDate() : new Date();
-  const saleDate = createdDateObj.toLocaleString('es-VE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+  const saleDateShort = createdDateObj.toLocaleString('es-VE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
   });
   const emissionDateShort = formatShortDate(createdDateObj);
   const dueDateFormatted = formatOptionalDueDate(sale.dueDate);
@@ -493,27 +500,27 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
           <div className="bg-slate-100 dark:bg-slate-950 py-4 px-3 flex flex-col items-center">
             <div
               id="printable-receipt"
-              className="w-full max-w-[300px] bg-white border border-slate-200 shadow-sm overflow-hidden"
+              className="w-full max-w-[230px] bg-white border border-slate-200 shadow-sm overflow-hidden"
             >
               <ThermalTicketCopy
                 sale={sale}
                 docTitle={docTitle}
-                saleDate={saleDate}
+                saleDateShort={saleDateShort}
                 copyLabel="ORIGINAL - CLIENTE"
               />
               <div className="thermal-copy-only-print thermal-cut-divider">
-                ✂ CORTE AQUÍ (COPIA 1 / 2)
+                ✂ CORTE (1 / 2)
               </div>
               <ThermalTicketCopy
                 sale={sale}
                 docTitle={docTitle}
-                saleDate={saleDate}
+                saleDateShort={saleDateShort}
                 copyLabel="COPIA - TIENDA"
                 extraClassName="thermal-copy-only-print"
               />
             </div>
             <p className="mt-2.5 text-center text-[11px] font-medium text-slate-600 dark:text-slate-400 no-print">
-              Se imprimirán exactamente <strong>2 copias</strong> (Cliente + Tienda) a la medida de papel térmico <strong>58mm (RC-5801)</strong>.
+              Ajustado al ancho seguro de papel térmico <strong>58mm (RC-5801)</strong> · Se imprimen exactamente <strong>2 copias</strong> (Cliente + Tienda).
             </p>
           </div>
         )}

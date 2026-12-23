@@ -60,6 +60,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Todas' | ProductCategory>('Todas');
+  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'low' | 'out'>('all');
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [documentType, setDocumentType] = useState<DocumentType>('Venta');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Pago Móvil');
@@ -79,7 +80,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const isQuote = documentType === 'Presupuesto';
   const isHalfLetterDoc = documentType === 'Nota de Entrega' || documentType === 'Presupuesto';
 
-  const filteredProducts = useMemo(() => {
+  const baseFilteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
       const matchesCategory = selectedCategory === 'Todas' || p.category === selectedCategory;
@@ -93,6 +94,29 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       );
     });
   }, [products, searchQuery, selectedCategory]);
+
+  const stockCounts = useMemo(() => {
+    let available = 0;
+    let low = 0;
+    let out = 0;
+    for (const p of baseFilteredProducts) {
+      if (p.stock <= 0) out += 1;
+      else {
+        available += 1;
+        if (p.stock <= p.minStock) low += 1;
+      }
+    }
+    return { total: baseFilteredProducts.length, available, low, out };
+  }, [baseFilteredProducts]);
+
+  const filteredProducts = useMemo(() => {
+    return baseFilteredProducts.filter((p) => {
+      if (stockFilter === 'available') return p.stock > 0;
+      if (stockFilter === 'low') return p.stock > 0 && p.stock <= p.minStock;
+      if (stockFilter === 'out') return p.stock <= 0;
+      return true;
+    });
+  }, [baseFilteredProducts, stockFilter]);
 
   const cartMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -385,6 +409,55 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               </button>
             ))}
           </div>
+
+          <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setStockFilter('all')}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                stockFilter === 'all'
+                  ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              Todos: {stockCounts.total}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStockFilter('available')}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                stockFilter === 'available'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+              }`}
+            >
+              Disponibles: {stockCounts.available}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStockFilter('low')}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                stockFilter === 'low'
+                  ? 'bg-[#FACC15] text-slate-900'
+                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+              }`}
+            >
+              Stock bajo: {stockCounts.low}
+            </button>
+            {stockCounts.out > 0 && (
+              <button
+                type="button"
+                onClick={() => setStockFilter('out')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  stockFilter === 'out'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/50'
+                }`}
+              >
+                Agotados: {stockCounts.out}
+              </button>
+            )}
+          </div>
         </div>
 
         {loadingProducts ? (
@@ -468,22 +541,27 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       </div>
                     </div>
 
-                    <div className="text-right">
+                    <div className="text-right shrink-0 space-y-0.5">
                       {product.stock <= 0 ? (
-                        <span className="text-xs font-bold text-red-700 dark:text-red-400">
-                          Agotado
-                        </span>
+                        <div className="text-xs font-bold text-red-700 dark:text-red-400">
+                          Agotado (0)
+                        </div>
                       ) : isLow ? (
-                        <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                          Stock bajo: {product.stock}
-                        </span>
+                        <>
+                          <div className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-[10.5px] font-extrabold leading-none">
+                            Stock bajo
+                          </div>
+                          <div className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                            Disponible: {product.stock}
+                          </div>
+                        </>
                       ) : (
-                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                          Disp: {product.stock}
-                        </span>
+                        <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          Disponible: {product.stock}
+                        </div>
                       )}
                       {inCartQty > 0 && (
-                        <div className="mt-0.5 text-[11px] font-bold text-[#1E3A8A] dark:text-[#FACC15] tabular-nums">
+                        <div className="text-[11px] font-bold text-[#1E3A8A] dark:text-[#FACC15] tabular-nums">
                           En carrito: {inCartQty}
                         </div>
                       )}

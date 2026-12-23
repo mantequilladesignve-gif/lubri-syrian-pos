@@ -70,17 +70,17 @@ function centerText(str: string, width: number): string {
 }
 
 /**
- * Generates a 32-column thermal receipt text formatted to exact 58mm roll width (Roccia RC-5801).
+ * Generates a 28-column thermal receipt text formatted safely for 58mm roll printers (Roccia RC-5801).
  */
 export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] {
-  const WIDTH = 32;
+  const WIDTH = 28;
   const docType = sale.documentType || 'Venta';
   const docTitle =
     docType === 'Nota de Entrega'
       ? 'NOTA DE ENTREGA'
       : docType === 'Presupuesto'
         ? 'PRESUPUESTO'
-        : 'FACTURA / COMPROBANTE';
+        : 'COMPROBANTE DE VENTA';
 
   const saleDate = sale.createdAt
     ? sale.createdAt.toDate().toLocaleString('es-VE', {
@@ -90,42 +90,41 @@ export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] 
     : new Date().toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' });
 
   const lines: string[] = [
-    '================================',
+    '============================',
     centerText('LUBRI SYRIAN', WIDTH),
     centerText('RIF: J-29768741-6', WIDTH),
     centerText('Moto Partes y Lubricantes', WIDTH),
-    ...(copyLabel ? [centerText(`*** ${copyLabel} ***`, WIDTH)] : []),
-    '================================',
+    ...(copyLabel ? [centerText(`[${copyLabel}]`, WIDTH)] : []),
+    '============================',
     `DOC:   ${docTitle}`,
     `NRO:   ${sale.receiptNumber}`,
     `FECHA: ${saleDate}`,
-    `CAJA:  ${sale.cashierName.slice(0, 24)}`,
-    `EST.:  ${sale.status === 'voided' ? 'ANULADO' : 'EMITIDO'}`,
-    `TASA del DIA: ${formatBs(sale.bcvRateUsed)}`,
-    '--------------------------------',
-    'CNT DESCRIPCION          TOTAL  ',
-    '--------------------------------',
+    `CAJA:  ${sale.cashierName.slice(0, 20)}`,
+    `TASA:  ${formatBs(sale.bcvRateUsed)}`,
+    '----------------------------',
+    'ARTICULO / CANT     SUBTOTAL',
+    '----------------------------',
   ];
 
   for (const item of sale.items) {
-    const qtyStr = padRight(`${item.quantity}x`, 4);
-    const totalStr = padLeft(formatUsd(item.subtotalUsd), 9);
-    const nameStr = padRight(item.productName.slice(0, 18), 19);
-    lines.push(`${qtyStr}${nameStr}${totalStr}`);
+    lines.push(`${item.quantity}x ${item.productName.slice(0, WIDTH - 4)}`);
+    const unitPart = padRight(`  ${formatUsd(item.unitPriceUsd)} c/u`, 17);
+    const totalPart = padLeft(formatUsd(item.subtotalUsd), WIDTH - 17);
+    lines.push(`${unitPart}${totalPart}`);
   }
 
-  lines.push('--------------------------------');
+  lines.push('----------------------------');
   if (sale.taxRate && sale.taxRate > 0 && sale.taxAmountBs !== undefined) {
     const grossUsd = sale.subtotalUsd ?? sale.totalUsd;
     const grossBs = sale.subtotalBs ?? sale.totalBs;
-    lines.push(`${padRight('BRUTO USD:', 16)}${padLeft(formatUsd(grossUsd), 16)}`);
-    lines.push(`${padRight('BRUTO BS.:', 14)}${padLeft(formatBs(grossBs), 18)}`);
+    lines.push(`${padRight('BRUTO USD:', 13)}${padLeft(formatUsd(grossUsd), WIDTH - 13)}`);
+    lines.push(`${padRight('BRUTO BS.:', 11)}${padLeft(formatBs(grossBs), WIDTH - 11)}`);
     lines.push(
-      `${padRight(`IMP (${sale.taxRate}%):`, 14)}${padLeft(formatBs(sale.taxAmountBs), 18)}`
+      `${padRight(`IMP (${sale.taxRate}%):`, 11)}${padLeft(formatBs(sale.taxAmountBs), WIDTH - 11)}`
     );
   }
-  lines.push(`${padRight('TOTAL USD:', 16)}${padLeft(formatUsd(sale.totalUsd), 16)}`);
-  lines.push(`${padRight('TOTAL BS.:', 14)}${padLeft(formatBs(sale.totalBs), 18)}`);
+  lines.push(`${padRight('TOTAL USD:', 13)}${padLeft(formatUsd(sale.totalUsd), WIDTH - 13)}`);
+  lines.push(`${padRight('TOTAL BS.:', 11)}${padLeft(formatBs(sale.totalBs), WIDTH - 11)}`);
 
   if (docType !== 'Presupuesto') {
     lines.push(`PAGO: ${sale.paymentMethod}`);
@@ -153,9 +152,9 @@ export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] 
     lines.push('* PRESUPUESTO INFORMATIVO *');
   }
 
-  lines.push('================================');
-  lines.push(centerText('GRACIAS POR SU PREFERENCIA!', WIDTH));
-  lines.push('================================');
+  lines.push('============================');
+  lines.push(centerText('GRACIAS POR SU COMPRA!', WIDTH));
+  lines.push('============================');
   return lines;
 }
 
