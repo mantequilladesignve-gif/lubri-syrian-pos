@@ -61,7 +61,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | ProductCategory>('Todas');
-  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'low' | 'out'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [formState, setFormState] = useState<ProductInput>(EMPTY_FORM);
@@ -96,6 +96,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
       if (categoryFilter !== 'Todas' && p.category !== categoryFilter) return false;
+      if (stockFilter === 'available' && !(p.stock > 0)) return false;
       if (stockFilter === 'low' && !(p.stock > 0 && p.stock <= p.minStock)) return false;
       if (stockFilter === 'out' && p.stock !== 0) return false;
       if (!q) return true;
@@ -108,13 +109,20 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   }, [products, searchQuery, categoryFilter, stockFilter]);
 
   const counts = useMemo(() => {
+    let available = 0;
+    let totalUnits = 0;
     let low = 0;
     let out = 0;
     for (const p of products) {
-      if (p.stock === 0) out += 1;
-      else if (p.stock <= p.minStock) low += 1;
+      const qty = Math.max(0, Math.trunc(p.stock));
+      totalUnits += qty;
+      if (qty === 0) out += 1;
+      else {
+        available += 1;
+        if (qty <= p.minStock) low += 1;
+      }
     }
-    return { total: products.length, low, out };
+    return { total: products.length, available, totalUnits, low, out };
   }, [products]);
 
   const openCreateModal = () => {
@@ -279,7 +287,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
             Control de Inventario
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {counts.total} productos · {counts.low} con stock bajo · {counts.out} agotados
+            {counts.total} productos · {counts.available} disponibles ({counts.totalUnits} unds) · {counts.low} con stock bajo · {counts.out} agotados
             {!isAdmin && ' · Rol Usuario (Agregar productos y existencias)'}
           </p>
         </div>
@@ -363,6 +371,90 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
         </div>
       )}
 
+      {/* Inventory Availability & Low Stock Summary */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          onClick={() => setStockFilter('all')}
+          className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+            stockFilter === 'all'
+              ? 'bg-white dark:bg-slate-900 border-[#1E3A8A] dark:border-[#38BDF8] ring-1 ring-[#38BDF8]'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-[#38BDF8]'
+          }`}
+        >
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Total en Catálogo
+          </div>
+          <div className="mt-1 font-mono text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+            {counts.total}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            productos registrados
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStockFilter('available')}
+          className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+            stockFilter === 'available'
+              ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-600 ring-1 ring-emerald-500'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-400'
+          }`}
+        >
+          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            Disponibilidad
+          </div>
+          <div className="mt-1 font-mono text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+            {counts.available}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+            {counts.totalUnits} unidades en existencia
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStockFilter('low')}
+          className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+            stockFilter === 'low'
+              ? 'bg-amber-50 dark:bg-amber-950/40 border-[#FACC15] ring-1 ring-[#FACC15]'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-[#FACC15]'
+          }`}
+        >
+          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Stock Bajo
+          </div>
+          <div className="mt-1 font-mono text-2xl font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
+            {counts.low}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+            por debajo o igual al mínimo
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStockFilter('out')}
+          className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+            stockFilter === 'out'
+              ? 'bg-red-50 dark:bg-red-950/40 border-red-600 ring-1 ring-red-500'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-red-400'
+          }`}
+        >
+          <div className="text-xs font-semibold text-red-700 dark:text-red-400">
+            Agotados
+          </div>
+          <div className="mt-1 font-mono text-2xl font-extrabold text-red-700 dark:text-red-400 tabular-nums">
+            {counts.out}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+            sin existencia disponible
+          </div>
+        </button>
+      </div>
+
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -388,7 +480,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
           ))}
         </select>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg overflow-x-auto">
           <button
             type="button"
             onClick={() => setStockFilter('all')}
@@ -398,7 +490,18 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            Todos
+            Todos ({counts.total})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStockFilter('available')}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
+              stockFilter === 'available'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            Disponibles ({counts.available})
           </button>
           <button
             type="button"
@@ -437,7 +540,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                 <th className="py-3 px-4 text-right">Precio USD</th>
                 <th className="py-3 px-4 text-right">Precio Bs.</th>
                 <th className="py-3 px-4 text-right">Existencia</th>
-                <th className="py-3 px-4">Estado</th>
+                <th className="py-3 px-4">Disponibilidad</th>
                 <th className="py-3 px-4 text-right">Ingreso Rápido y Acciones</th>
               </tr>
             </thead>
@@ -506,7 +609,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
                           </span>
                         ) : (
                           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                            Óptimo
+                            Disponible ({product.stock} unds)
                           </span>
                         )}
                       </td>

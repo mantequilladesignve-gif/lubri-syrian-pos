@@ -50,7 +50,7 @@ export type StaffRole = 'admin' | 'cashier';
 export type StorageBackendMode = 'firebase' | 'local';
 export type ThemeMode = 'light' | 'dark';
 
-export const APP_VERSION = '1.01.2';
+export const APP_VERSION = '1.01.3';
 export const STORE_RIF = 'J-29768741-6';
 export const STORE_LEGAL_NAME = 'INVERSIONES SYRIAN, C.A.';
 export const STORE_PRINT_RIF = 'J-297687416';

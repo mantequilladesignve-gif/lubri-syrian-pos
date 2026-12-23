@@ -542,7 +542,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           </div>
           {isQuote && (
             <p className="mt-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-md px-2.5 py-1.5">
-              Modo Presupuesto: genera el documento en formato media carta sin descontar inventario.
+              Modo Presupuesto: genera el documento en hoja tipo Carta (2 copias en una hoja) sin descontar inventario.
             </p>
           )}
           {isHalfLetterDoc && (

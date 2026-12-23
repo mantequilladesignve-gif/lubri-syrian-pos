@@ -29,52 +29,149 @@
   font-variant-numeric: tabular-nums;
 }
 
+.thermal-copy-only-print,
+.two-up-print-only {
+  display: none;
+}
+
 @media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
   body * {
     visibility: hidden !important;
   }
 
-  /* Thermal Ticket: Roccia RC-5801 (58mm roll) */
-  body:not(.print-report-mode):not(.print-half-letter-mode) #printable-receipt,
-  body:not(.print-report-mode):not(.print-half-letter-mode) #printable-receipt * {
+  .print-modal-shell,
+  .print-modal-shell * {
+    overflow: visible !important;
+  }
+
+  /* Thermal Ticket: Roccia RC-5801 (Exact 58mm roll, 2 copies) */
+  body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt,
+  body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt * {
     visibility: visible !important;
   }
 
-  body:not(.print-report-mode):not(.print-half-letter-mode) #printable-receipt {
+  body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
-    width: 54mm !important;
+    width: 58mm !important;
     max-width: 58mm !important;
     margin: 0 !important;
-    padding: 2mm !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 10px !important;
-    line-height: 1.25 !important;
+    font-size: 9.5px !important;
+    line-height: 1.22 !important;
     box-shadow: none !important;
     border: none !important;
   }
 
-  /* Half-Letter Landscape: Nota de Entrega & Presupuesto (8.5in x 5.5in) */
-  body.print-half-letter-mode #printable-half-letter,
-  body.print-half-letter-mode #printable-half-letter * {
+  body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-copy-only-print {
+    display: block !important;
+  }
+
+  body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-ticket-copy {
+    width: 58mm !important;
+    padding: 2mm 2.5mm !important;
+    box-sizing: border-box !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-cut-divider {
+    width: 58mm !important;
+    padding: 3.5mm 2mm !important;
+    text-align: center !important;
+    font-size: 8px !important;
+    font-family: var(--font-mono) !important;
+    border-top: 1px dashed #000000 !important;
+    border-bottom: 1px dashed #000000 !important;
+    margin: 2.5mm 0 !important;
+    break-inside: avoid !important;
+  }
+
+  /* Two-up US Letter Portrait: 2 Nota de Entrega / Presupuesto on 1 sheet (HP LaserJet P1005) */
+  body.print-two-up-letter-mode #printable-two-up-letter,
+  body.print-two-up-letter-mode #printable-two-up-letter * {
     visibility: visible !important;
   }
 
-  body.print-half-letter-mode #printable-half-letter {
+  body.print-two-up-letter-mode #printable-two-up-letter {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
-    width: 204mm !important;
+    width: 207mm !important;
+    height: 270mm !important;
     max-width: 100% !important;
-    min-height: 126mm !important;
     margin: 0 !important;
-    padding: 4mm 6mm !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
     border: none !important;
+    overflow: hidden !important;
+    page-break-after: avoid !important;
+  }
+
+  body.print-two-up-letter-mode .two-up-print-only {
+    display: block !important;
+  }
+
+  body.print-two-up-letter-mode .letter-half-copy {
+    width: 100% !important;
+    height: 129mm !important;
+    max-height: 129mm !important;
+    padding: 4mm 6mm !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.print-two-up-letter-mode .letter-cut-divider {
+    width: 100% !important;
+    height: 6mm !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: relative !important;
+    break-inside: avoid !important;
+  }
+
+  body.print-two-up-letter-mode .letter-cut-divider::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    border-top: 1px dashed #000000;
+  }
+
+  body.print-two-up-letter-mode .letter-cut-label {
+    position: relative;
+    background: #ffffff !important;
+    padding: 0 8px !important;
+    font-size: 8px !important;
+    font-family: var(--font-mono) !important;
+    letter-spacing: 0.08em !important;
+    color: #000000 !important;
   }
 
   /* Report print: HP LaserJet P1005 (Carta / A4 Monochrome) */

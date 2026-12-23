@@ -12,19 +12,26 @@ function setDynamicPageRule(cssRule: string): void {
   styleEl.textContent = cssRule;
 }
 
+/**
+ * Exact 58mm thermal roll print for Roccia RC-5801 (2 copies inside #printable-receipt).
+ */
 export function printThermalReceipt58mm(): void {
   document.body.classList.remove('print-report-mode');
-  document.body.classList.remove('print-half-letter-mode');
-  setDynamicPageRule('@media print { @page { size: 58mm auto; margin: 1.5mm; } }');
+  document.body.classList.remove('print-two-up-letter-mode');
+  setDynamicPageRule('@media print { @page { size: 58mm auto; margin: 0mm; } }');
   window.print();
 }
 
-export function printHalfLetterLandscape(): void {
+/**
+ * Two-up US Letter Portrait print for HP LaserJet P1005:
+ * prints 2 copies of Nota de Entrega or Presupuesto on the SAME single Letter sheet.
+ */
+export function printTwoUpLetterSheet(): void {
   document.body.classList.remove('print-report-mode');
-  document.body.classList.add('print-half-letter-mode');
-  setDynamicPageRule('@media print { @page { size: 8.5in 5.5in; margin: 5mm; } }');
+  document.body.classList.add('print-two-up-letter-mode');
+  setDynamicPageRule('@media print { @page { size: letter portrait; margin: 4mm; } }');
   const cleanup = () => {
-    document.body.classList.remove('print-half-letter-mode');
+    document.body.classList.remove('print-two-up-letter-mode');
     window.removeEventListener('afterprint', cleanup);
   };
   window.addEventListener('afterprint', cleanup);
@@ -32,8 +39,11 @@ export function printHalfLetterLandscape(): void {
   window.setTimeout(cleanup, 1200);
 }
 
+/**
+ * Full-page US Letter Portrait report print for HP LaserJet P1005.
+ */
 export function printLaserReportLetter(): void {
-  document.body.classList.remove('print-half-letter-mode');
+  document.body.classList.remove('print-two-up-letter-mode');
   document.body.classList.add('print-report-mode');
   setDynamicPageRule('@media print { @page { size: letter portrait; margin: 12mm; } }');
   const cleanup = () => {
@@ -53,17 +63,24 @@ function padLeft(str: string, len: number): string {
   return str.length >= len ? str.slice(0, len) : ' '.repeat(len - str.length) + str;
 }
 
+function centerText(str: string, width: number): string {
+  const clean = str.slice(0, width);
+  const leftPad = Math.max(0, Math.floor((width - clean.length) / 2));
+  return ' '.repeat(leftPad) + clean;
+}
+
 /**
- * Generates a 32-column thermal receipt text formatted for 58mm roll printers (Roccia RC-5801).
+ * Generates a 32-column thermal receipt text formatted to exact 58mm roll width (Roccia RC-5801).
  */
-export function buildReceipt58mmLines(sale: Sale): string[] {
+export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] {
+  const WIDTH = 32;
   const docType = sale.documentType || 'Venta';
   const docTitle =
     docType === 'Nota de Entrega'
       ? 'NOTA DE ENTREGA'
       : docType === 'Presupuesto'
         ? 'PRESUPUESTO'
-        : 'COMPROBANTE DE VENTA';
+        : 'FACTURA / COMPROBANTE';
 
   const saleDate = sale.createdAt
     ? sale.createdAt.toDate().toLocaleString('es-VE', {
@@ -74,9 +91,10 @@ export function buildReceipt58mmLines(sale: Sale): string[] {
 
   const lines: string[] = [
     '================================',
-    '          LUBRI SYRIAN          ',
-    '        RIF: J-29768741-6       ',
-    '   Moto Partes y Lubricantes    ',
+    centerText('LUBRI SYRIAN', WIDTH),
+    centerText('RIF: J-29768741-6', WIDTH),
+    centerText('Moto Partes y Lubricantes', WIDTH),
+    ...(copyLabel ? [centerText(`*** ${copyLabel} ***`, WIDTH)] : []),
     '================================',
     `DOC:   ${docTitle}`,
     `NRO:   ${sale.receiptNumber}`,
@@ -136,9 +154,18 @@ export function buildReceipt58mmLines(sale: Sale): string[] {
   }
 
   lines.push('================================');
-  lines.push(' GRACIAS POR SU PREFERENCIA!    ');
+  lines.push(centerText('GRACIAS POR SU PREFERENCIA!', WIDTH));
   lines.push('================================');
   return lines;
+}
+
+/**
+ * Generates exact 2-copy thermal receipt output (ORIGINAL - CLIENTE and COPIA - TIENDA).
+ */
+export function buildReceipt58mmTwoCopiesText(sale: Sale): string {
+  const copy1 = buildReceipt58mmLines(sale, 'ORIGINAL - CLIENTE').join('\n');
+  const copy2 = buildReceipt58mmLines(sale, 'COPIA - TIENDA').join('\n');
+  return `${copy1}\n\n- - - - -  CORTE AQUI  - - - - -\n\n${copy2}\n`;
 }
 
 interface UsbNavigator extends Navigator {
@@ -165,14 +192,24 @@ export function isWebUsbAvailable(): boolean {
   return typeof navigator !== 'undefined' && Boolean((navigator as UsbNavigator).usb);
 }
 
+function encodeThermalAscii(text: string): Uint8Array {
+  const encoder = new TextEncoder();
+  const asciiSafe = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x09\x0a\x20-\x7e]/g, ' ');
+  return encoder.encode(asciiSafe);
+}
+
 /**
  * Direct WebUSB ESC/POS printing for Roccia RC-5801 (58mm USB Thermal Printer).
+ * Always prints EXACTLY 2 copies (ORIGINAL - CLIENTE and COPIA - TIENDA).
  */
 export async function printRoccia5801Usb(sale: Sale): Promise<void> {
   const usb = (navigator as UsbNavigator).usb;
   if (!usb) {
     throw new Error(
-      'Tu navegador no soporta conexión USB directa. Usa "Imprimir (Roccia 58mm)" con el controlador del sistema.'
+      'Tu navegador no soporta conexión USB directa. Usa "Imprimir (2 copias RC-5801)".'
     );
   }
 
@@ -195,23 +232,19 @@ export async function printRoccia5801Usb(sale: Sale): Promise<void> {
     throw new Error('No se encontró el canal de salida USB de la impresora.');
   }
 
-  const encoder = new TextEncoder();
-  const textPayload = buildReceipt58mmLines(sale).join('\n') + '\n\n\n\n';
-  // Replace non-ASCII accents safely for basic thermal ESC/POS codepages
-  const asciiSafe = textPayload
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x09\x0a\x20-\x7e]/g, ' ');
-
   const initCmd = new Uint8Array([0x1b, 0x40]); // ESC @ Initialize
   const cutCmd = new Uint8Array([0x1d, 0x56, 0x42, 0x00]); // GS V B 0 Feed & Cut
-  const textBytes = encoder.encode(asciiSafe);
 
-  const combined = new Uint8Array(initCmd.length + textBytes.length + cutCmd.length);
-  combined.set(initCmd, 0);
-  combined.set(textBytes, initCmd.length);
-  combined.set(cutCmd, initCmd.length + textBytes.length);
+  const copyLabels = ['ORIGINAL - CLIENTE', 'COPIA - TIENDA'] as const;
+  for (const label of copyLabels) {
+    const payload = buildReceipt58mmLines(sale, label).join('\n') + '\n\n\n\n';
+    const textBytes = encodeThermalAscii(payload);
+    const combined = new Uint8Array(initCmd.length + textBytes.length + cutCmd.length);
+    combined.set(initCmd, 0);
+    combined.set(textBytes, initCmd.length);
+    combined.set(cutCmd, initCmd.length + textBytes.length);
+    await device.transferOut(outEndpoint.endpointNumber, combined);
+  }
 
-  await device.transferOut(outEndpoint.endpointNumber, combined);
   await device.close();
 }

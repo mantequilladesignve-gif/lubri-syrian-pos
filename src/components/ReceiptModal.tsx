@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { AlertCircle, Download, Printer, Usb, X } from 'lucide-react';
 import {
-  buildReceipt58mmLines,
+  buildReceipt58mmTwoCopiesText,
   isWebUsbAvailable,
-  printHalfLetterLandscape,
   printRoccia5801Usb,
   printThermalReceipt58mm,
+  printTwoUpLetterSheet,
 } from '../services/printHelper';
 import type { Sale } from '../types';
 import {
@@ -48,6 +48,307 @@ function formatOptionalDueDate(raw?: string): string {
   return raw;
 }
 
+interface ThermalTicketCopyProps {
+  sale: Sale;
+  docTitle: string;
+  saleDate: string;
+  copyLabel: 'ORIGINAL - CLIENTE' | 'COPIA - TIENDA';
+  extraClassName?: string;
+}
+
+const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
+  sale,
+  docTitle,
+  saleDate,
+  copyLabel,
+  extraClassName = '',
+}) => (
+  <div className={`thermal-ticket-copy p-4 bg-white text-black ${extraClassName}`}>
+    <div className="flex flex-col items-center text-center pb-2 border-b border-dashed border-slate-500 print:border-black">
+      <LubriSyrianBrand size="sm" showRif />
+      <p className="text-[10px] text-slate-600 print:text-black mt-0.5">
+        Moto Partes y Lubricantes
+      </p>
+      <div className="mt-1 font-mono text-[10px] font-extrabold tracking-wide text-[#1E3A8A] print:text-black">
+        {docTitle}
+      </div>
+      <div className="mt-0.5 font-mono text-[9px] font-bold tracking-wider text-slate-600 print:text-black uppercase">
+        *** {copyLabel} ***
+      </div>
+      {sale.status === 'voided' && (
+        <div className="mt-1 px-2 py-0.5 border border-red-700 text-red-800 print:text-black font-bold text-[9px] uppercase tracking-wider">
+          Documento Anulado
+        </div>
+      )}
+    </div>
+
+    <div className="py-2 border-b border-dashed border-slate-500 print:border-black text-[10px] space-y-0.5">
+      <div className="flex justify-between gap-2">
+        <span className="text-slate-600 print:text-black">Documento:</span>
+        <span className="font-mono font-bold tabular-nums">{sale.receiptNumber}</span>
+      </div>
+      <div className="flex justify-between gap-2">
+        <span className="text-slate-600 print:text-black">Fecha:</span>
+        <span className="font-mono tabular-nums text-right">{saleDate}</span>
+      </div>
+      <div className="flex justify-between gap-2">
+        <span className="text-slate-600 print:text-black">Atendido:</span>
+        <span className="font-medium truncate max-w-[140px] text-right">{sale.cashierName}</span>
+      </div>
+      <div className="flex justify-between gap-2">
+        <span className="text-slate-600 print:text-black">TASA del DIA:</span>
+        <span className="font-mono font-semibold tabular-nums">
+          {formatBs(sale.bcvRateUsed)}
+        </span>
+      </div>
+    </div>
+
+    <div className="py-2 border-b border-dashed border-slate-500 print:border-black">
+      <div className="grid grid-cols-12 text-[9px] font-bold text-slate-600 print:text-black pb-1">
+        <span className="col-span-2">Cant</span>
+        <span className="col-span-6">Descripción</span>
+        <span className="col-span-4 text-right">Subtotal</span>
+      </div>
+      <div className="space-y-1">
+        {sale.items.map((item, idx) => (
+          <div
+            key={`${copyLabel}-${item.productId}-${idx}`}
+            className="grid grid-cols-12 text-[9.5px] items-start leading-tight"
+          >
+            <span className="col-span-2 font-mono tabular-nums font-bold">{item.quantity}x</span>
+            <div className="col-span-6 pr-1">
+              <div className="font-semibold text-black">{item.productName}</div>
+              <div className="font-mono text-[8.5px] text-slate-600 print:text-black tabular-nums">
+                {formatUsd(item.unitPriceUsd)} c/u
+              </div>
+            </div>
+            <span className="col-span-4 text-right font-mono font-bold tabular-nums">
+              {formatUsd(item.subtotalUsd)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div className="py-2 border-b border-dashed border-slate-500 print:border-black space-y-0.5">
+      <div className="flex justify-between items-baseline">
+        <span className="text-[10.5px] font-bold text-black">TOTAL USD</span>
+        <span className="font-mono text-sm font-extrabold text-[#1E3A8A] print:text-black tabular-nums">
+          {formatUsd(sale.totalUsd)}
+        </span>
+      </div>
+      <div className="flex justify-between items-baseline">
+        <span className="text-[10.5px] font-bold text-black">TOTAL BS.</span>
+        <span className="font-mono text-xs font-extrabold text-black tabular-nums">
+          {formatBs(sale.totalBs)}
+        </span>
+      </div>
+    </div>
+
+    <div className="pt-2 text-[9.5px] space-y-0.5">
+      <div className="flex justify-between">
+        <span className="text-slate-600 print:text-black">Pago:</span>
+        <span className="font-bold text-black">{sale.paymentMethod}</span>
+      </div>
+
+      {sale.paymentMethod === 'Mixto' && (
+        <>
+          <div className="flex justify-between">
+            <span className="text-slate-600 print:text-black">Abono USD:</span>
+            <span className="font-mono tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600 print:text-black">Abono Bs.:</span>
+            <span className="font-mono tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
+          </div>
+        </>
+      )}
+
+      {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
+        <div className="flex justify-between">
+          <span className="text-slate-600 print:text-black">Recibido:</span>
+          <span className="font-mono tabular-nums">
+            {sale.paymentMethod === 'Efectivo Bs.'
+              ? formatBs(sale.cashReceived)
+              : formatUsd(sale.cashReceived)}
+          </span>
+        </div>
+      )}
+
+      {sale.changeAmount > 0 && (
+        <div className="flex justify-between font-bold text-emerald-700 print:text-black">
+          <span>Vuelto:</span>
+          <span className="font-mono tabular-nums">
+            {sale.paymentMethod === 'Efectivo Bs.'
+              ? formatBs(sale.changeAmount)
+              : formatUsd(sale.changeAmount)}
+          </span>
+        </div>
+      )}
+
+      {sale.paymentReference && (
+        <div className="flex justify-between">
+          <span className="text-slate-600 print:text-black">Ref.:</span>
+          <span className="font-mono tabular-nums">{sale.paymentReference}</span>
+        </div>
+      )}
+    </div>
+
+    <p className="mt-2.5 text-center text-[9px] font-medium text-slate-600 print:text-black">
+      ¡Gracias por su preferencia en LUBRI SYRIAN!
+    </p>
+  </div>
+);
+
+interface HalfLetterSheetCopyProps {
+  sale: Sale;
+  docTitle: string;
+  emissionDateShort: string;
+  dueDateFormatted: string;
+  activeRate: number;
+  hasTax: boolean;
+  totalBrutoBs: number;
+  taxAmountBs: number;
+  totalGeneralBs: number;
+  copyLabel: 'ORIGINAL' | 'COPIA';
+  extraClassName?: string;
+}
+
+const HalfLetterSheetCopy: React.FC<HalfLetterSheetCopyProps> = ({
+  sale,
+  docTitle,
+  emissionDateShort,
+  dueDateFormatted,
+  activeRate,
+  hasTax,
+  totalBrutoBs,
+  taxAmountBs,
+  totalGeneralBs,
+  copyLabel,
+  extraClassName = '',
+}) => (
+  <div
+    className={`letter-half-copy mx-auto bg-white text-black p-5 sm:p-6 border border-slate-300 shadow-sm flex flex-col justify-between ${extraClassName}`}
+    style={{ width: '100%', maxWidth: '790px', minHeight: '420px' }}
+  >
+    <div>
+      {/* Header: Company Left + Document Title & Emision/Vence Box Right */}
+      <div className="flex items-start justify-between gap-5">
+        <div className="flex-1 min-w-0">
+          <h2 className="text-base font-extrabold tracking-tight uppercase text-black leading-tight">
+            {STORE_LEGAL_NAME}
+          </h2>
+          <p className="text-[10px] font-semibold text-black mt-0.5">
+            RIF: {STORE_PRINT_RIF} &nbsp;/&nbsp; NIT:
+          </p>
+          <p className="text-[9.5px] text-black mt-0.5 leading-snug">{STORE_PRINT_ADDRESS}</p>
+
+          {/* Client & Fiscal Domicile Box */}
+          <div className="mt-2 border border-black rounded-md overflow-hidden text-[10px]">
+            <div className="px-2 py-1 border-b border-black min-h-[22px] flex items-center gap-2">
+              <span className="font-semibold shrink-0">cliente:</span>
+              <span className="uppercase font-medium truncate">{sale.customerName || ''}</span>
+            </div>
+            <div className="px-2 py-1 min-h-[22px] flex items-center gap-2">
+              <span className="font-semibold shrink-0">domicilio fiscal:</span>
+              <span className="uppercase font-medium truncate">{sale.customerAddress || ''}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="w-[215px] shrink-0 flex flex-col items-center">
+          <div className="flex items-baseline gap-2 mb-1">
+            <span className="text-base font-bold text-black tracking-tight">{docTitle}</span>
+            <span className="text-[9px] font-mono font-bold border border-black px-1.5 py-0.5 rounded uppercase">
+              {copyLabel}
+            </span>
+          </div>
+          {sale.status === 'voided' && (
+            <div className="mb-1 px-2 py-0.5 border border-red-700 text-red-700 font-bold text-[9px] uppercase tracking-wider">
+              Documento Anulado
+            </div>
+          )}
+          <div className="w-full border border-black rounded-md overflow-hidden text-[10px]">
+            <div className="grid grid-cols-2 border-b border-black text-center font-semibold bg-white">
+              <div className="py-0.5 border-r border-black">emisión</div>
+              <div className="py-0.5">vence</div>
+            </div>
+            <div className="grid grid-cols-2 text-center font-mono tabular-nums min-h-[22px] items-center">
+              <div className="py-0.5 border-r border-black">{emissionDateShort}</div>
+              <div className="py-0.5">{dueDateFormatted}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Items Table */}
+      <div className="mt-2.5">
+        <table className="w-full border-collapse text-[10px] text-black">
+          <thead>
+            <tr className="border-t-2 border-b border-black font-semibold">
+              <th className="py-1 px-1 text-left w-[14%]">código</th>
+              <th className="py-1 px-1 text-left w-[40%]">nombre del artículo</th>
+              <th className="py-1 px-1 text-center w-[10%]">unidad</th>
+              <th className="py-1 px-1 text-right w-[13%]">precio unitario</th>
+              <th className="py-1 px-1 text-right w-[10%]">cantidad</th>
+              <th className="py-1 px-1 text-right w-[13%]">total neto</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sale.items.map((item, idx) => {
+              const unitBs = roundMoney(item.unitPriceUsd * activeRate);
+              const lineNetBs = roundMoney(item.subtotalUsd * activeRate);
+              return (
+                <tr key={`${copyLabel}-${item.productId}-${idx}`} className="align-top">
+                  <td className="py-1 px-1 font-mono text-[9.5px]">{item.sku}</td>
+                  <td className="py-1 px-1 font-medium uppercase leading-tight">{item.productName}</td>
+                  <td className="py-1 px-1 text-center">UND</td>
+                  <td className="py-1 px-1 text-right font-mono tabular-nums">
+                    {formatPlainBsNumber(unitBs)}
+                  </td>
+                  <td className="py-1 px-1 text-right font-mono tabular-nums">{item.quantity}</td>
+                  <td className="py-1 px-1 text-right font-mono tabular-nums font-semibold">
+                    {formatPlainBsNumber(lineNetBs)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {/* Totals Box & Amount in Words */}
+    <div className="pt-2 mt-2">
+      <div className="border border-black rounded-md px-3 py-1.5 grid grid-cols-2 gap-x-8 gap-y-0.5 text-[10px] font-bold text-black">
+        <div className="flex items-center justify-between gap-3">
+          <span>total bruto :</span>
+          <span className="font-mono tabular-nums">{formatPlainBsNumber(totalBrutoBs)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span>descuento:</span>
+          <span className="font-mono tabular-nums"></span>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span>{hasTax ? `impuesto (${sale.taxRate}%):` : 'impuesto:'}</span>
+          <span className="font-mono tabular-nums">
+            {hasTax ? formatPlainBsNumber(taxAmountBs) : ''}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span>total general:</span>
+          <span className="font-mono tabular-nums text-[11px] font-extrabold">
+            {formatPlainBsNumber(totalGeneralBs)}
+          </span>
+        </div>
+      </div>
+      <div className="mt-1 text-[9.5px] font-semibold text-black uppercase tracking-tight">
+        son: {formatAmountInWordsBs(totalGeneralBs)}
+      </div>
+    </div>
+  </div>
+);
+
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => {
   const [usbError, setUsbError] = useState<string | null>(null);
   const [usbBusy, setUsbBusy] = useState(false);
@@ -55,7 +356,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
   if (!sale) return null;
 
   const docType = sale.documentType || 'Venta';
-  const isHalfLetterDoc = docType === 'Nota de Entrega' || docType === 'Presupuesto';
+  const isTwoUpLetterDoc = docType === 'Nota de Entrega' || docType === 'Presupuesto';
 
   const docTitle =
     docType === 'Nota de Entrega'
@@ -88,9 +389,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
     printThermalReceipt58mm();
   };
 
-  const handlePrintHalfLetter = () => {
+  const handlePrintTwoUpLetter = () => {
     setUsbError(null);
-    printHalfLetterLandscape();
+    printTwoUpLetterSheet();
   };
 
   const handleDirectUsbPrint = async () => {
@@ -102,7 +403,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
       setUsbError(
         err instanceof Error
           ? err.message
-          : 'No se pudo enviar a USB directo. Usa "Imprimir (Roccia 58mm)".'
+          : 'No se pudo enviar a USB directo. Usa "Imprimir (2 copias RC-5801)".'
       );
     } finally {
       setUsbBusy(false);
@@ -110,12 +411,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
   };
 
   const handleDownloadThermal58Txt = () => {
-    const lines = buildReceipt58mmLines(sale);
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const content = buildReceipt58mmTwoCopiesText(sale);
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `roccia-58mm-${sale.receiptNumber}.txt`;
+    link.download = `roccia-58mm-2copias-${sale.receiptNumber}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -125,10 +426,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
   const showUsbButton = isWebUsbAvailable();
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
+    <div className="print-modal-shell fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
       <div
         className={`w-full ${
-          isHalfLetterDoc ? 'max-w-4xl' : 'max-w-md'
+          isTwoUpLetterDoc ? 'max-w-4xl' : 'max-w-md'
         } bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden my-auto`}
       >
         <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between no-print">
@@ -137,9 +438,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
               {docTitle} · {sale.receiptNumber}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isHalfLetterDoc
-                ? 'Formato oficial Media Carta Horizontal (8.5" × 5.5")'
-                : 'Formato térmico 58mm · Roccia RC-5801'}
+              {isTwoUpLetterDoc
+                ? 'Hoja tipo Carta (2 en 1 misma hoja) · HP LaserJet P1005'
+                : 'Papel térmico 58mm · Roccia RC-5801 (2 copias exactas por impresión)'}
             </p>
           </div>
           <button
@@ -152,301 +453,88 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
           </button>
         </div>
 
-        {isHalfLetterDoc ? (
+        {isTwoUpLetterDoc ? (
           <div className="p-4 sm:p-6 bg-slate-100 dark:bg-slate-950 overflow-x-auto">
-            <div
-              id="printable-half-letter"
-              className="mx-auto bg-white text-black p-6 sm:p-7 border border-slate-300 shadow-sm flex flex-col justify-between"
-              style={{ width: '100%', maxWidth: '790px', minHeight: '475px' }}
-            >
-              <div>
-                {/* Header: Company Left + Document Title & Emision/Vence Box Right */}
-                <div className="flex items-start justify-between gap-6">
-                  <div className="flex-1 min-w-0">
-                    <h2 className="text-lg font-extrabold tracking-tight uppercase text-black leading-tight">
-                      {STORE_LEGAL_NAME}
-                    </h2>
-                    <p className="text-[11px] font-semibold text-black mt-0.5">
-                      RIF: {STORE_PRINT_RIF} &nbsp;/&nbsp; NIT:
-                    </p>
-                    <p className="text-[10px] text-black mt-0.5 leading-snug">
-                      {STORE_PRINT_ADDRESS}
-                    </p>
-
-                    {/* Client & Fiscal Domicile Box */}
-                    <div className="mt-2.5 border border-black rounded-lg overflow-hidden text-[11px]">
-                      <div className="px-2.5 py-1.5 border-b border-black min-h-[26px] flex items-center gap-2">
-                        <span className="font-semibold shrink-0">cliente:</span>
-                        <span className="uppercase font-medium truncate">
-                          {sale.customerName || ''}
-                        </span>
-                      </div>
-                      <div className="px-2.5 py-1.5 min-h-[26px] flex items-center gap-2">
-                        <span className="font-semibold shrink-0">domicilio fiscal:</span>
-                        <span className="uppercase font-medium truncate">
-                          {sale.customerAddress || ''}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="w-[235px] shrink-0 flex flex-col items-center pt-1">
-                    <div className="text-lg font-bold text-black tracking-tight mb-2">
-                      {docTitle}
-                    </div>
-                    {sale.status === 'voided' && (
-                      <div className="mb-1.5 px-2.5 py-0.5 border border-red-700 text-red-700 font-bold text-[10px] uppercase tracking-wider">
-                        Documento Anulado
-                      </div>
-                    )}
-                    <div className="w-full border border-black rounded-lg overflow-hidden text-[11px]">
-                      <div className="grid grid-cols-2 border-b border-black text-center font-semibold bg-white">
-                        <div className="py-1 border-r border-black">emisión</div>
-                        <div className="py-1">vence</div>
-                      </div>
-                      <div className="grid grid-cols-2 text-center font-mono tabular-nums min-h-[26px] items-center">
-                        <div className="py-1 border-r border-black">{emissionDateShort}</div>
-                        <div className="py-1">{dueDateFormatted}</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <div className="mt-4">
-                  <table className="w-full border-collapse text-[11px] text-black">
-                    <thead>
-                      <tr className="border-t-2 border-b border-black font-semibold">
-                        <th className="py-1 px-1.5 text-left w-[14%]">código</th>
-                        <th className="py-1 px-1.5 text-left w-[40%]">nombre del artículo</th>
-                        <th className="py-1 px-1.5 text-center w-[10%]">unidad</th>
-                        <th className="py-1 px-1.5 text-right w-[13%]">precio unitario</th>
-                        <th className="py-1 px-1.5 text-right w-[10%]">cantidad</th>
-                        <th className="py-1 px-1.5 text-right w-[13%]">total neto</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sale.items.map((item, idx) => {
-                        const unitBs = roundMoney(item.unitPriceUsd * activeRate);
-                        const lineNetBs = roundMoney(item.subtotalUsd * activeRate);
-                        return (
-                          <tr key={`${item.productId}-${idx}`} className="align-top">
-                            <td className="py-1.5 px-1.5 font-mono text-[10.5px]">
-                              {item.sku}
-                            </td>
-                            <td className="py-1.5 px-1.5 font-medium uppercase">
-                              {item.productName}
-                            </td>
-                            <td className="py-1.5 px-1.5 text-center">UND</td>
-                            <td className="py-1.5 px-1.5 text-right font-mono tabular-nums">
-                              {formatPlainBsNumber(unitBs)}
-                            </td>
-                            <td className="py-1.5 px-1.5 text-right font-mono tabular-nums">
-                              {item.quantity}
-                            </td>
-                            <td className="py-1.5 px-1.5 text-right font-mono tabular-nums font-semibold">
-                              {formatPlainBsNumber(lineNetBs)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+            <div id="printable-two-up-letter">
+              <HalfLetterSheetCopy
+                sale={sale}
+                docTitle={docTitle}
+                emissionDateShort={emissionDateShort}
+                dueDateFormatted={dueDateFormatted}
+                activeRate={activeRate}
+                hasTax={hasTax}
+                totalBrutoBs={totalBrutoBs}
+                taxAmountBs={taxAmountBs}
+                totalGeneralBs={totalGeneralBs}
+                copyLabel="ORIGINAL"
+              />
+              <div className="two-up-print-only letter-cut-divider">
+                <span className="letter-cut-label">✂ CORTE AQUÍ</span>
               </div>
-
-              {/* Totals Box & Amount in Words */}
-              <div className="pt-4 mt-4">
-                <div className="border border-black rounded-lg px-3.5 py-2 grid grid-cols-2 gap-x-10 gap-y-1 text-[11px] font-bold text-black">
-                  <div className="flex items-center justify-between gap-4">
-                    <span>total bruto :</span>
-                    <span className="font-mono tabular-nums">
-                      {formatPlainBsNumber(totalBrutoBs)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span>descuento:</span>
-                    <span className="font-mono tabular-nums"></span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span>
-                      {hasTax ? `impuesto (${sale.taxRate}%):` : 'impuesto:'}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {hasTax ? formatPlainBsNumber(taxAmountBs) : ''}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span>total general:</span>
-                    <span className="font-mono tabular-nums text-xs font-extrabold">
-                      {formatPlainBsNumber(totalGeneralBs)}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-1.5 text-[10px] font-semibold text-black uppercase tracking-tight">
-                  son: {formatAmountInWordsBs(totalGeneralBs)}
-                </div>
-              </div>
+              <HalfLetterSheetCopy
+                sale={sale}
+                docTitle={docTitle}
+                emissionDateShort={emissionDateShort}
+                dueDateFormatted={dueDateFormatted}
+                activeRate={activeRate}
+                hasTax={hasTax}
+                totalBrutoBs={totalBrutoBs}
+                taxAmountBs={taxAmountBs}
+                totalGeneralBs={totalGeneralBs}
+                copyLabel="COPIA"
+                extraClassName="two-up-print-only"
+              />
             </div>
+            <p className="mt-3 text-center text-[11px] font-medium text-slate-600 dark:text-slate-400 no-print">
+              Vista previa de una mitad. Al imprimir en <strong>HP LaserJet P1005</strong> saldrán <strong>2 copias en una misma hoja tipo Carta</strong> listas para cortar.
+            </p>
           </div>
         ) : (
-          <div id="printable-receipt" className="p-5 bg-white text-black">
-            <div className="flex flex-col items-center text-center pb-3 border-b border-dashed border-slate-400">
-              <LubriSyrianBrand size="sm" showRif />
-              <p className="text-[11px] text-slate-600 print:text-black mt-1">
-                Moto Partes y Lubricantes
-              </p>
-              <div className="mt-1.5 font-mono text-[11px] font-extrabold tracking-wide text-[#1E3A8A] print:text-black">
-                {docTitle}
+          <div className="bg-slate-100 dark:bg-slate-950 py-4 px-3 flex flex-col items-center">
+            <div
+              id="printable-receipt"
+              className="w-full max-w-[300px] bg-white border border-slate-200 shadow-sm overflow-hidden"
+            >
+              <ThermalTicketCopy
+                sale={sale}
+                docTitle={docTitle}
+                saleDate={saleDate}
+                copyLabel="ORIGINAL - CLIENTE"
+              />
+              <div className="thermal-copy-only-print thermal-cut-divider">
+                ✂ CORTE AQUÍ (COPIA 1 / 2)
               </div>
-              {sale.status === 'voided' && (
-                <div className="mt-1 px-2.5 py-0.5 rounded bg-red-100 text-red-800 font-bold text-[10px] uppercase tracking-wider">
-                  Documento Anulado
-                </div>
-              )}
+              <ThermalTicketCopy
+                sale={sale}
+                docTitle={docTitle}
+                saleDate={saleDate}
+                copyLabel="COPIA - TIENDA"
+                extraClassName="thermal-copy-only-print"
+              />
             </div>
-
-            <div className="py-2.5 border-b border-dashed border-slate-400 text-[11px] space-y-0.5">
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600 print:text-black">Documento:</span>
-                <span className="font-mono font-bold tabular-nums">{sale.receiptNumber}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600 print:text-black">Fecha:</span>
-                <span className="font-mono tabular-nums text-right">{saleDate}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600 print:text-black">Atendido:</span>
-                <span className="font-medium truncate max-w-[160px] text-right">
-                  {sale.cashierName}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600 print:text-black">TASA del DIA:</span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {formatBs(sale.bcvRateUsed)}
-                </span>
-              </div>
-            </div>
-
-            <div className="py-2.5 border-b border-dashed border-slate-400">
-              <div className="grid grid-cols-12 text-[10px] font-bold text-slate-600 print:text-black pb-1">
-                <span className="col-span-2">Cant</span>
-                <span className="col-span-6">Descripción</span>
-                <span className="col-span-4 text-right">Subtotal</span>
-              </div>
-              <div className="space-y-1.5">
-                {sale.items.map((item, idx) => (
-                  <div
-                    key={`${item.productId}-${idx}`}
-                    className="grid grid-cols-12 text-[11px] items-start"
-                  >
-                    <span className="col-span-2 font-mono tabular-nums font-bold">
-                      {item.quantity}x
-                    </span>
-                    <div className="col-span-6 pr-1.5">
-                      <div className="font-semibold text-black leading-tight">
-                        {item.productName}
-                      </div>
-                      <div className="font-mono text-[10px] text-slate-600 print:text-black tabular-nums">
-                        {formatUsd(item.unitPriceUsd)} c/u
-                      </div>
-                    </div>
-                    <span className="col-span-4 text-right font-mono font-bold tabular-nums">
-                      {formatUsd(item.subtotalUsd)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="py-2.5 border-b border-dashed border-slate-400 space-y-1">
-              <div className="flex justify-between items-baseline">
-                <span className="text-xs font-bold text-black">TOTAL USD</span>
-                <span className="font-mono text-base font-extrabold text-[#1E3A8A] print:text-black tabular-nums">
-                  {formatUsd(sale.totalUsd)}
-                </span>
-              </div>
-              <div className="flex justify-between items-baseline">
-                <span className="text-xs font-bold text-black">TOTAL BS.</span>
-                <span className="font-mono text-sm font-extrabold text-black tabular-nums">
-                  {formatBs(sale.totalBs)}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-2.5 text-[11px] space-y-0.5">
-              <div className="flex justify-between">
-                <span className="text-slate-600 print:text-black">Pago:</span>
-                <span className="font-bold text-black">{sale.paymentMethod}</span>
-              </div>
-
-              {sale.paymentMethod === 'Mixto' && (
-                <>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600 print:text-black">Abono USD:</span>
-                    <span className="font-mono tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600 print:text-black">Abono Bs.:</span>
-                    <span className="font-mono tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
-                  </div>
-                </>
-              )}
-
-              {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
-                <div className="flex justify-between">
-                  <span className="text-slate-600 print:text-black">Recibido:</span>
-                  <span className="font-mono tabular-nums">
-                    {sale.paymentMethod === 'Efectivo Bs.'
-                      ? formatBs(sale.cashReceived)
-                      : formatUsd(sale.cashReceived)}
-                  </span>
-                </div>
-              )}
-
-              {sale.changeAmount > 0 && (
-                <div className="flex justify-between font-bold text-emerald-700 print:text-black">
-                  <span>Vuelto:</span>
-                  <span className="font-mono tabular-nums">
-                    {sale.paymentMethod === 'Efectivo Bs.'
-                      ? formatBs(sale.changeAmount)
-                      : formatUsd(sale.changeAmount)}
-                  </span>
-                </div>
-              )}
-
-              {sale.paymentReference && (
-                <div className="flex justify-between">
-                  <span className="text-slate-600 print:text-black">Ref.:</span>
-                  <span className="font-mono tabular-nums">{sale.paymentReference}</span>
-                </div>
-              )}
-            </div>
-
-            <p className="mt-4 text-center text-[10px] font-medium text-slate-600 print:text-black">
-              ¡Gracias por su preferencia en LUBRI SYRIAN!
+            <p className="mt-2.5 text-center text-[11px] font-medium text-slate-600 dark:text-slate-400 no-print">
+              Se imprimirán exactamente <strong>2 copias</strong> (Cliente + Tienda) a la medida de papel térmico <strong>58mm (RC-5801)</strong>.
             </p>
           </div>
         )}
 
         {usbError && (
-          <div className="mx-5 mb-3 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2 no-print">
+          <div className="mx-5 mb-3 mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2 no-print">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{usbError}</span>
           </div>
         )}
 
         <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center gap-2 no-print">
-          {isHalfLetterDoc ? (
+          {isTwoUpLetterDoc ? (
             <>
               <button
                 type="button"
-                onClick={handlePrintHalfLetter}
+                onClick={handlePrintTwoUpLetter}
                 className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Printer className="w-4 h-4" />
-                Imprimir Media Carta Horizontal
+                Imprimir Hoja Carta (2 copias · P1005)
               </button>
               <button
                 type="button"
@@ -465,7 +553,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
                 className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Printer className="w-4 h-4" />
-                Imprimir (Roccia 58mm)
+                Imprimir (2 copias RC-5801)
               </button>
               {showUsbButton && (
                 <button
@@ -473,10 +561,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
                   disabled={usbBusy}
                   onClick={handleDirectUsbPrint}
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                  title="Enviar directo por USB ESC/POS a Roccia RC-5801"
+                  title="Enviar 2 copias directo por USB ESC/POS a Roccia RC-5801"
                 >
                   <Usb className="w-4 h-4" />
-                  {usbBusy ? 'Enviando...' : 'USB Directo'}
+                  {usbBusy ? 'Enviando...' : 'USB (2 copias)'}
                 </button>
               )}
               <button
@@ -485,7 +573,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
                 className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
-                Ticket 58mm
+                Ticket (.txt)
               </button>
             </>
           )}
