@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
+  Calendar,
   CheckCircle2,
   Eye,
   Printer,
@@ -12,6 +13,41 @@ import { printLaserReportLetter } from '../services/printHelper';
 import type { DocumentType, Product, Sale } from '../types';
 import { DOCUMENT_TYPES, formatBs, formatUsd, roundMoney, sanitizeString } from '../types';
 import { LubriSyrianBrand } from './LubriSyrianLogo';
+
+type PeriodFilter = 'today' | 'day' | 'month' | 'week' | 'all';
+
+function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function toLocalMonthKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function formatDayLabel(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return dateKey;
+  return new Date(y, m - 1, d).toLocaleDateString('es-VE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+function formatMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return monthKey;
+  const label = new Date(y, m - 1, 1).toLocaleDateString('es-VE', {
+    month: 'long',
+    year: 'numeric',
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
 
 interface SalesDashboardProps {
   sales: Sale[];
@@ -32,12 +68,16 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
   onSelectReceipt,
   onNavigateInventory,
 }) => {
-  const [periodFilter, setPeriodFilter] = useState<'today' | 'week' | 'all'>('today');
+  const now = useMemo(() => new Date(), []);
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('today');
+  const [selectedDate, setSelectedDate] = useState(() => toLocalDateKey(now));
+  const [selectedMonth, setSelectedMonth] = useState(() => toLocalMonthKey(now));
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'voided'>('all');
   const [docTypeFilter, setDocTypeFilter] = useState<'all' | DocumentType>('all');
   const [voidTarget, setVoidTarget] = useState<Sale | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [voiding, setVoiding] = useState(false);
+  const [printTrigger, setPrintTrigger] = useState(0);
 
   const lowStockProducts = useMemo(
     () => products.filter((p) => p.stock <= p.minStock),
@@ -52,78 +92,104 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
     return { todayStartMs: start.getTime(), weekStartMs: weekStart.getTime() };
   }, []);
 
-  const todaySummary = useMemo(() => {
-    let totalUsd = 0;
-    let totalBs = 0;
-    let completedCount = 0;
-    let quotesCount = 0;
-    let voidedCount = 0;
-
-    for (const s of sales) {
-      const createdMs = s.createdAt ? s.createdAt.toMillis() : Date.now();
-      if (createdMs < todayBounds.todayStartMs) continue;
-      const docType = s.documentType || 'Venta';
-      if (docType === 'Presupuesto') {
-        if (s.status === 'completed') quotesCount += 1;
-        continue;
-      }
-      if (s.status === 'completed') {
-        totalUsd += s.totalUsd;
-        totalBs += s.totalBs;
-        completedCount += 1;
-      } else {
-        voidedCount += 1;
-      }
-    }
-
-    return {
-      totalUsd: roundMoney(totalUsd),
-      totalBs: roundMoney(totalBs),
-      completedCount,
-      quotesCount,
-      voidedCount,
-    };
-  }, [sales, todayBounds]);
-
   const filteredSales = useMemo(() => {
     return sales.filter((s) => {
       const docType = s.documentType || 'Venta';
       if (docTypeFilter !== 'all' && docType !== docTypeFilter) return false;
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
-      const createdMs = s.createdAt ? s.createdAt.toMillis() : Date.now();
+      const createdDate = s.createdAt ? s.createdAt.toDate() : new Date();
+      const createdMs = createdDate.getTime();
       if (periodFilter === 'today' && createdMs < todayBounds.todayStartMs) return false;
+      if (periodFilter === 'day' && toLocalDateKey(createdDate) !== selectedDate) return false;
+      if (periodFilter === 'month' && toLocalMonthKey(createdDate) !== selectedMonth) return false;
       if (periodFilter === 'week' && createdMs < todayBounds.weekStartMs) return false;
       return true;
     });
-  }, [sales, docTypeFilter, statusFilter, periodFilter, todayBounds]);
+  }, [sales, docTypeFilter, statusFilter, periodFilter, selectedDate, selectedMonth, todayBounds]);
+
+  const periodLabel = useMemo(() => {
+    if (periodFilter === 'today') return `Hoy (${formatDayLabel(toLocalDateKey(new Date()))})`;
+    if (periodFilter === 'day') return `Día ${formatDayLabel(selectedDate)}`;
+    if (periodFilter === 'month') return `Mes ${formatMonthLabel(selectedMonth)}`;
+    if (periodFilter === 'week') return 'Últimos 7 días';
+    return 'Histórico completo';
+  }, [periodFilter, selectedDate, selectedMonth]);
 
   const reportSummary = useMemo(() => {
     let usd = 0;
     let bs = 0;
+    let completedCount = 0;
+    let quotesCount = 0;
+    let voidedCount = 0;
     const byPayment = new Map<string, { count: number; usd: number; bs: number }>();
+    const byDay = new Map<string, { count: number; usd: number; bs: number }>();
 
     for (const s of filteredSales) {
       const docType = s.documentType || 'Venta';
-      if (s.status !== 'completed' || docType === 'Presupuesto') continue;
+      if (docType === 'Presupuesto') {
+        if (s.status === 'completed') quotesCount += 1;
+        continue;
+      }
+      if (s.status !== 'completed') {
+        voidedCount += 1;
+        continue;
+      }
       usd += s.totalUsd;
       bs += s.totalBs;
-      const prev = byPayment.get(s.paymentMethod) || { count: 0, usd: 0, bs: 0 };
+      completedCount += 1;
+
+      const prevPay = byPayment.get(s.paymentMethod) || { count: 0, usd: 0, bs: 0 };
       byPayment.set(s.paymentMethod, {
-        count: prev.count + 1,
-        usd: roundMoney(prev.usd + s.totalUsd),
-        bs: roundMoney(prev.bs + s.totalBs),
+        count: prevPay.count + 1,
+        usd: roundMoney(prevPay.usd + s.totalUsd),
+        bs: roundMoney(prevPay.bs + s.totalBs),
+      });
+
+      const dKey = toLocalDateKey(s.createdAt ? s.createdAt.toDate() : new Date());
+      const prevDay = byDay.get(dKey) || { count: 0, usd: 0, bs: 0 };
+      byDay.set(dKey, {
+        count: prevDay.count + 1,
+        usd: roundMoney(prevDay.usd + s.totalUsd),
+        bs: roundMoney(prevDay.bs + s.totalBs),
       });
     }
 
     return {
       totalUsd: roundMoney(usd),
       totalBs: roundMoney(bs),
+      completedCount,
+      quotesCount,
+      voidedCount,
       byPayment: Array.from(byPayment.entries()),
+      byDay: Array.from(byDay.entries()).sort((a, b) => a[0].localeCompare(b[0])),
     };
   }, [filteredSales]);
 
-  const handlePrintFullReport = () => {
-    printLaserReportLetter();
+  // Execute HP LaserJet print after React renders the updated period report
+  useEffect(() => {
+    if (printTrigger === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      printLaserReportLetter();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [printTrigger]);
+
+  const handlePrintDay = () => {
+    if (periodFilter !== 'day') {
+      setPeriodFilter('day');
+    }
+    setPrintTrigger((n) => n + 1);
+  };
+
+  const handlePrintMonth = () => {
+    if (periodFilter !== 'month') {
+      setPeriodFilter('month');
+    }
+    setPrintTrigger((n) => n + 1);
+  };
+
+  const handlePrintCurrent = () => {
+    setPrintTrigger((n) => n + 1);
   };
 
   const handleConfirmVoid = async (e: React.FormEvent) => {
@@ -139,35 +205,65 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
     }
   };
 
+  const kpiScopeShort =
+    periodFilter === 'today'
+      ? 'Hoy'
+      : periodFilter === 'day'
+        ? formatDayLabel(selectedDate)
+        : periodFilter === 'month'
+          ? formatMonthLabel(selectedMonth)
+          : periodFilter === 'week'
+            ? '7 días'
+            : 'Total';
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-            Resumen del Día y Operaciones
+            Resumen y Ventas
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Control de ventas, notas de entrega, presupuestos y cierre diario
+            Control e impresión de ventas por día, por mes, notas de entrega y presupuestos
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handlePrintFullReport}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Printer className="w-4 h-4" />
-          Imprimir Reporte (HP LaserJet)
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handlePrintDay}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 text-[#FACC15] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4" />
+            Imprimir Día ({formatDayLabel(selectedDate)})
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintMonth}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-slate-900 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4" />
+            Imprimir Mes ({formatMonthLabel(selectedMonth)})
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintCurrent}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            title="Imprimir la vista actual en HP LaserJet P1005"
+          >
+            <Printer className="w-4 h-4" />
+            Imprimir Vista
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Vendido Hoy (USD)
+            Vendido ({kpiScopeShort}) · USD
           </div>
           <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-[#1E3A8A] dark:text-[#38BDF8]">
-            {formatUsd(todaySummary.totalUsd)}
+            {formatUsd(reportSummary.totalUsd)}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Ventas y Notas de Entrega
@@ -176,10 +272,10 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Cobrado Hoy (Bs.)
+            Cobrado ({kpiScopeShort}) · Bs.
           </div>
           <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900 dark:text-white">
-            {formatBs(todaySummary.totalBs)}
+            {formatBs(reportSummary.totalBs)}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Calculado según tasa de cada operación
@@ -188,13 +284,13 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Operaciones del Día
+            Operaciones ({kpiScopeShort})
           </div>
           <div className="mt-2 font-mono tabular-nums text-2xl font-extrabold text-slate-900 dark:text-white">
-            {todaySummary.completedCount}
+            {reportSummary.completedCount}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {todaySummary.quotesCount} presupuesto(s) · {todaySummary.voidedCount} anulada(s)
+            {reportSummary.quotesCount} presupuesto(s) · {reportSummary.voidedCount} anulada(s)
           </div>
         </div>
 
@@ -238,41 +334,54 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('today')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  periodFilter === 'today'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Hoy
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('week')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  periodFilter === 'week'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                7 días
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('all')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  periodFilter === 'all'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Todas
-              </button>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg overflow-x-auto">
+              {(
+                [
+                  { id: 'today', label: 'Hoy' },
+                  { id: 'day', label: 'Por Día' },
+                  { id: 'month', label: 'Por Mes' },
+                  { id: 'week', label: '7 días' },
+                  { id: 'all', label: 'Todas' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPeriodFilter(item.id)}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    periodFilter === item.id
+                      ? 'bg-[#1E3A8A] text-[#FACC15] shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
+
+            {periodFilter === 'day' && (
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <Calendar className="w-4 h-4 text-[#1E3A8A] dark:text-[#38BDF8]" />
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </label>
+            )}
+
+            {periodFilter === 'month' && (
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <Calendar className="w-4 h-4 text-[#1E3A8A] dark:text-[#38BDF8]" />
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </label>
+            )}
 
             <select
               value={docTypeFilter}
@@ -419,8 +528,14 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
         <div className="flex items-start justify-between border-b-2 border-black pb-3">
           <LubriSyrianBrand size="md" showRif />
           <div className="text-right text-xs text-black">
-            <div className="font-bold text-base">REPORTE DE OPERACIONES</div>
-            <div>Período: {periodFilter === 'today' ? 'Hoy' : periodFilter === 'week' ? 'Últimos 7 días' : 'Histórico completo'}</div>
+            <div className="font-bold text-base">
+              {periodFilter === 'month'
+                ? 'REPORTE MENSUAL DE VENTAS'
+                : periodFilter === 'day' || periodFilter === 'today'
+                  ? 'REPORTE DE VENTAS DEL DÍA'
+                  : 'REPORTE DE OPERACIONES'}
+            </div>
+            <div className="font-semibold">Período: {periodLabel}</div>
             <div className="font-mono">
               Impreso: {new Date().toLocaleString('es-VE')}
             </div>
@@ -441,12 +556,48 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({
             </div>
           </div>
           <div className="border border-slate-700 rounded p-2.5">
-            <div className="text-[11px] font-semibold text-black">Documentos en Lista</div>
+            <div className="text-[11px] font-semibold text-black">Ventas / Notas Emitidas</div>
             <div className="font-mono text-lg font-bold text-black tabular-nums">
-              {filteredSales.length}
+              {reportSummary.completedCount}
             </div>
           </div>
         </div>
+
+        {periodFilter === 'month' && reportSummary.byDay.length > 0 && (
+          <div className="mb-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+              Resumen Diario del Mes ({formatMonthLabel(selectedMonth)})
+            </h3>
+            <table className="w-full text-xs border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-300 py-1.5 px-2 text-left">Fecha</th>
+                  <th className="border border-slate-300 py-1.5 px-2 text-right">Operaciones</th>
+                  <th className="border border-slate-300 py-1.5 px-2 text-right">Total USD</th>
+                  <th className="border border-slate-300 py-1.5 px-2 text-right">Total Bs.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reportSummary.byDay.map(([dayKey, stats]) => (
+                  <tr key={dayKey}>
+                    <td className="border border-slate-300 py-1 px-2 font-mono">
+                      {formatDayLabel(dayKey)}
+                    </td>
+                    <td className="border border-slate-300 py-1 px-2 text-right font-mono tabular-nums">
+                      {stats.count}
+                    </td>
+                    <td className="border border-slate-300 py-1 px-2 text-right font-mono tabular-nums">
+                      {formatUsd(stats.usd)}
+                    </td>
+                    <td className="border border-slate-300 py-1 px-2 text-right font-mono tabular-nums">
+                      {formatBs(stats.bs)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {reportSummary.byPayment.length > 0 && (
           <div className="mb-5">

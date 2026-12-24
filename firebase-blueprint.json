@@ -365,6 +365,115 @@
         }
       },
       "required": ["uid", "displayName", "email", "status", "createdAt"]
+    },
+    "InventoryHistoryEntry": {
+      "title": "InventoryHistoryEntry",
+      "description": "Immutable log entry recording new products and stock additions by date.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced product document ID"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_\\-./]+$",
+          "description": "Product SKU code at the time of addition"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Product name at the time of addition"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Aceites",
+            "Cascos",
+            "Cauchos",
+            "Baterías",
+            "Accesorios",
+            "Repuestos",
+            "Filtros",
+            "Tanques",
+            "Rines",
+            "Asientos",
+            "Bicicletas",
+            "Scooter",
+            "Kit de Arrastre",
+            "Eléctrico",
+            "Otros"
+          ],
+          "description": "Product category"
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Product brand"
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "nuevo_producto",
+            "reposicion",
+            "importacion_nuevo",
+            "importacion_reposicion",
+            "ajuste_edicion"
+          ],
+          "description": "Type of inventory addition"
+        },
+        "quantityAdded": {
+          "type": "integer",
+          "description": "Units added in this operation"
+        },
+        "previousStock": {
+          "type": "integer",
+          "description": "Stock quantity before the addition"
+        },
+        "newStock": {
+          "type": "integer",
+          "description": "Stock quantity after the addition"
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the staff member who registered the addition"
+        },
+        "addedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the staff member who registered the addition"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when inventory was added"
+        }
+      },
+      "required": [
+        "productId",
+        "sku",
+        "productName",
+        "category",
+        "brand",
+        "actionType",
+        "quantityAdded",
+        "previousStock",
+        "newStock",
+        "addedByUid",
+        "addedByName",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -387,6 +496,10 @@
     "/accessRequests/{requestId}": {
       "schema": { "$ref": "#/entities/AccessRequest" },
       "description": "Access requests from authenticated users awaiting store admin approval."
+    },
+    "/inventoryHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/InventoryHistoryEntry" },
+      "description": "Immutable history of added products and restocked inventory quantities."
     }
   }
 }

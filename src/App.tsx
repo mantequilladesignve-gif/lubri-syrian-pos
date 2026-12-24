@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { InventoryHistoryView } from './components/InventoryHistoryView';
 import { InventoryManager } from './components/InventoryManager';
 import { PosTerminal } from './components/PosTerminal';
 import { OfflineIndicator } from './components/PWAInstallButton';
@@ -31,9 +32,11 @@ import {
   getSavedLocalSessionUid,
   getSavedLocalSessionUser,
   getSavedTheme,
+  loadLocalInventoryHistory,
   loadLocalProducts,
   loadLocalRateConfig,
   loadLocalSales,
+  saveLocalInventoryHistory,
   saveLocalProducts,
   saveLocalRateConfig,
   saveLocalSales,
@@ -44,8 +47,11 @@ import {
 } from './services/localStore';
 import type {
   ExchangeRateConfig,
+  InventoryHistoryEntry,
+  InventoryHistoryType,
   LocalUserAccount,
   Product,
+  ProductCategory,
   ProductInput,
   RateMode,
   Sale,
@@ -53,7 +59,7 @@ import type {
   StaffMember,
   ThemeMode,
 } from './types';
-import { APP_VERSION, makeLocalTimestamp } from './types';
+import { APP_VERSION, makeLocalTimestamp, sanitizeString } from './types';
 
 function logAndThrowDbError(
   error: unknown,
@@ -95,6 +101,11 @@ function MainApp() {
 
   const [sales, setSales] = useState<Sale[]>(() => loadLocalSales());
   const [loadingSales, setLoadingSales] = useState(true);
+
+  const [inventoryHistory, setInventoryHistory] = useState<InventoryHistoryEntry[]>(() =>
+    loadLocalInventoryHistory()
+  );
+  const [loadingHistory, setLoadingHistory] = useState(true);
 
   const [rateConfig, setRateConfig] = useState<ExchangeRateConfig>(() =>
     loadLocalRateConfig()
@@ -249,8 +260,8 @@ function MainApp() {
     setLoadingSales(true);
 
     const salesQuery = isAdmin
-      ? query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(200))
-      : query(collection(db, 'sales'), where('userId', '==', activeStaff.uid), limit(200));
+      ? query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(500))
+      : query(collection(db, 'sales'), where('userId', '==', activeStaff.uid), limit(500));
 
     const unsubscribe = onSnapshot(
       salesQuery,
@@ -284,6 +295,43 @@ function MainApp() {
     );
     return unsubscribe;
   }, [activeStaff?.uid, isAdmin, syncNonce]);
+
+  // 4b. Real-time Inventory History Listener (Cloud Firestore with safe local fallback)
+  useEffect(() => {
+    if (!activeStaff) return;
+    setLoadingHistory(true);
+    const historyQuery = query(
+      collection(db, 'inventoryHistory'),
+      orderBy('createdAt', 'desc'),
+      limit(500)
+    );
+    const unsubscribe = onSnapshot(
+      historyQuery,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<InventoryHistoryEntry, 'id'>),
+        }));
+        if (list.length > 0) {
+          setInventoryHistory(list);
+          saveLocalInventoryHistory(list);
+        } else {
+          const cached = loadLocalInventoryHistory();
+          setInventoryHistory(cached.length > 0 ? cached : []);
+        }
+        setLoadingHistory(false);
+      },
+      (err) => {
+        console.error('Inventory history listener error:', err.message);
+        const cached = loadLocalInventoryHistory();
+        if (cached.length > 0) {
+          setInventoryHistory(cached);
+        }
+        setLoadingHistory(false);
+      }
+    );
+    return unsubscribe;
+  }, [activeStaff?.uid, syncNonce]);
 
   // 5. Real-time TASA del DIA Config (Cloud Firestore)
   useEffect(() => {
@@ -366,11 +414,60 @@ function MainApp() {
     }
   };
 
+  const buildHistoryPayload = (params: {
+    productId: string;
+    sku: string;
+    productName: string;
+    category: ProductCategory;
+    brand: string;
+    actionType: InventoryHistoryType;
+    quantityAdded: number;
+    previousStock: number;
+    newStock: number;
+  }) => {
+    const qty = Math.max(0, Math.trunc(params.quantityAdded));
+    const prev = Math.max(0, Math.trunc(params.previousStock));
+    const next = Math.max(0, Math.trunc(params.newStock));
+    return {
+      productId: sanitizeString(params.productId, 128),
+      sku: sanitizeString(params.sku, 64),
+      productName: sanitizeString(params.productName, 160),
+      category: params.category,
+      brand: sanitizeString(params.brand || 'Genérico', 80),
+      actionType: params.actionType,
+      quantityAdded: qty,
+      previousStock: prev,
+      newStock: next,
+      addedByUid: sanitizeString(activeUserId, 128),
+      addedByName: sanitizeString(cashierDisplayName, 100),
+      createdAt: serverTimestamp(),
+    };
+  };
+
+  const logInventoryAddition = async (params: Parameters<typeof buildHistoryPayload>[0]) => {
+    try {
+      await addDoc(collection(db, 'inventoryHistory'), buildHistoryPayload(params));
+    } catch (err) {
+      console.warn('Inventory history log warning:', err instanceof Error ? err.message : err);
+    }
+  };
+
   const handleCreateProduct = async (input: ProductInput) => {
     try {
-      await addDoc(collection(db, 'products'), {
+      const createdRef = await addDoc(collection(db, 'products'), {
         ...input,
         updatedAt: serverTimestamp(),
+      });
+      await logInventoryAddition({
+        productId: createdRef.id,
+        sku: input.sku,
+        productName: input.name,
+        category: input.category,
+        brand: input.brand,
+        actionType: 'nuevo_producto',
+        quantityAdded: input.stock,
+        previousStock: 0,
+        newStock: input.stock,
       });
     } catch (err) {
       logAndThrowDbError(
@@ -384,11 +481,27 @@ function MainApp() {
 
   const handleUpdateProduct = async (id: string, input: ProductInput) => {
     if (!isAdmin) return;
+    const previousProduct = products.find((p) => p.id === id);
+    const previousStock = previousProduct ? Math.trunc(previousProduct.stock) : 0;
+    const nextStock = Math.trunc(input.stock);
     try {
       await updateDoc(doc(db, 'products', id), {
         ...input,
         updatedAt: serverTimestamp(),
       });
+      if (nextStock > previousStock) {
+        await logInventoryAddition({
+          productId: id,
+          sku: input.sku,
+          productName: input.name,
+          category: input.category,
+          brand: input.brand,
+          actionType: 'ajuste_edicion',
+          quantityAdded: nextStock - previousStock,
+          previousStock,
+          newStock: nextStock,
+        });
+      }
     } catch (err) {
       logAndThrowDbError(
         err,
@@ -400,11 +513,27 @@ function MainApp() {
   };
 
   const handleQuickRestock = async (product: Product, addAmount: number) => {
+    const cleanAdd = Math.trunc(addAmount);
+    const prevStock = Math.trunc(product.stock);
+    const nextStock = prevStock + cleanAdd;
     try {
       await updateDoc(doc(db, 'products', product.id), {
-        stock: Math.trunc(product.stock) + Math.trunc(addAmount),
+        stock: nextStock,
         updatedAt: serverTimestamp(),
       });
+      if (cleanAdd > 0) {
+        await logInventoryAddition({
+          productId: product.id,
+          sku: product.sku,
+          productName: product.name,
+          category: product.category,
+          brand: product.brand,
+          actionType: 'reposicion',
+          quantityAdded: cleanAdd,
+          previousStock: prevStock,
+          newStock: nextStock,
+        });
+      }
     } catch (err) {
       logAndThrowDbError(
         err,
@@ -436,7 +565,8 @@ function MainApp() {
     let createdCount = 0;
     let updatedCount = 0;
 
-    const CHUNK_SIZE = 400;
+    // 200 items max per batch because each item writes both product + inventoryHistory
+    const CHUNK_SIZE = 200;
     for (let start = 0; start < items.length; start += CHUNK_SIZE) {
       const chunk = items.slice(start, start + CHUNK_SIZE);
       const batch = writeBatch(db);
@@ -444,9 +574,11 @@ function MainApp() {
       for (const item of chunk) {
         const key = item.sku.toUpperCase();
         const existing = bySku.get(key);
+        const addQty = Math.trunc(item.stock);
         if (existing) {
           const ref = doc(db, 'products', existing.id);
-          const nextStock = Math.trunc(existing.stock) + Math.trunc(item.stock);
+          const prevStock = Math.trunc(existing.stock);
+          const nextStock = prevStock + addQty;
           if (isAdmin) {
             batch.update(ref, {
               ...item,
@@ -459,6 +591,23 @@ function MainApp() {
               updatedAt: serverTimestamp(),
             });
           }
+          if (addQty > 0) {
+            const histRef = doc(collection(db, 'inventoryHistory'));
+            batch.set(
+              histRef,
+              buildHistoryPayload({
+                productId: existing.id,
+                sku: isAdmin ? item.sku : existing.sku,
+                productName: isAdmin ? item.name : existing.name,
+                category: isAdmin ? item.category : existing.category,
+                brand: isAdmin ? item.brand : existing.brand,
+                actionType: 'importacion_reposicion',
+                quantityAdded: addQty,
+                previousStock: prevStock,
+                newStock: nextStock,
+              })
+            );
+          }
           existing.stock = nextStock;
           updatedCount += 1;
         } else {
@@ -467,6 +616,21 @@ function MainApp() {
             ...item,
             updatedAt: serverTimestamp(),
           });
+          const histRef = doc(collection(db, 'inventoryHistory'));
+          batch.set(
+            histRef,
+            buildHistoryPayload({
+              productId: ref.id,
+              sku: item.sku,
+              productName: item.name,
+              category: item.category,
+              brand: item.brand,
+              actionType: 'importacion_nuevo',
+              quantityAdded: addQty,
+              previousStock: 0,
+              newStock: addQty,
+            })
+          );
           bySku.set(key, { ...item, id: ref.id });
           createdCount += 1;
         }
@@ -725,6 +889,13 @@ function MainApp() {
             onQuickRestock={handleQuickRestock}
             onDeleteProduct={handleDeleteProduct}
             onBulkImport={handleBulkImport}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <InventoryHistoryView
+            entries={inventoryHistory}
+            loading={loadingHistory}
           />
         )}
 

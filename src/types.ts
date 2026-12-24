@@ -50,7 +50,7 @@ export type StaffRole = 'admin' | 'cashier';
 export type StorageBackendMode = 'firebase' | 'local';
 export type ThemeMode = 'light' | 'dark';
 
-export const APP_VERSION = '1.01.3';
+export const APP_VERSION = '1.01.4';
 export const STORE_RIF = 'J-29768741-6';
 export const STORE_LEGAL_NAME = 'INVERSIONES SYRIAN, C.A.';
 export const STORE_PRINT_RIF = 'J-297687416';
@@ -79,6 +79,29 @@ export interface ProductInput {
   priceUsd: number;
   stock: number;
   minStock: number;
+}
+
+export type InventoryHistoryType =
+  | 'nuevo_producto'
+  | 'reposicion'
+  | 'importacion_nuevo'
+  | 'importacion_reposicion'
+  | 'ajuste_edicion';
+
+export interface InventoryHistoryEntry {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  category: ProductCategory;
+  brand: string;
+  actionType: InventoryHistoryType;
+  quantityAdded: number;
+  previousStock: number;
+  newStock: number;
+  addedByUid: string;
+  addedByName: string;
+  createdAt?: TimestampLike | null;
 }
 
 export interface SaleItem {

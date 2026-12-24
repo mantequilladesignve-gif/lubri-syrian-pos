@@ -14,7 +14,7 @@ import { APP_VERSION, formatBs } from '../types';
 import { LubriSyrianBrand } from './LubriSyrianLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
-export type ActiveTab = 'pos' | 'inventory' | 'sales';
+export type ActiveTab = 'pos' | 'inventory' | 'history' | 'sales';
 
 interface TopBarProps {
   activeTab: ActiveTab;
@@ -132,7 +132,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('pos')}
-            className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'pos'
                 ? 'bg-[#1E3A8A] text-[#FACC15] shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -143,7 +143,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('inventory')}
-            className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'inventory'
                 ? 'bg-[#1E3A8A] text-[#FACC15] shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -164,8 +164,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => onTabChange('history')}
+            className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'history'
+                ? 'bg-[#1E3A8A] text-[#FACC15] shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Historial
+          </button>
+          <button
+            type="button"
             onClick={() => onTabChange('sales')}
-            className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'sales'
                 ? 'bg-[#1E3A8A] text-[#FACC15] shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -336,6 +347,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             }`}
           >
             Inventario {lowStockCount > 0 ? `(${lowStockCount})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange('history')}
+            className={`flex-1 py-2 px-3 rounded-md text-xs font-semibold whitespace-nowrap ${
+              activeTab === 'history'
+                ? 'bg-[#1E3A8A] text-[#FACC15]'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            Historial
           </button>
           <button
             type="button"

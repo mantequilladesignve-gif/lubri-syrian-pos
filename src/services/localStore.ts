@@ -1,5 +1,6 @@
 import type {
   ExchangeRateConfig,
+  InventoryHistoryEntry,
   LocalUserAccount,
   Product,
   ProductInput,
@@ -15,6 +16,7 @@ const KEYS = {
   MODE: 'lubri_syrian_storage_mode',
   PRODUCTS: 'lubri_syrian_products_v1',
   SALES: 'lubri_syrian_sales_v1',
+  INV_HISTORY: 'lubri_syrian_inv_history_v1',
   RATE: 'lubri_syrian_rate_v1',
   USERS: 'lubri_syrian_users_v1',
   SESSION_UID: 'lubri_syrian_session_uid_v1',
@@ -35,6 +37,10 @@ interface StoredRateConfig extends Omit<ExchangeRateConfig, 'lastUpdatedAt'> {
 }
 
 interface StoredUserAccount extends Omit<LocalUserAccount, 'createdAt'> {
+  createdAtMs: number;
+}
+
+interface StoredInventoryHistoryEntry extends Omit<InventoryHistoryEntry, 'createdAt'> {
   createdAtMs: number;
 }
 
@@ -376,6 +382,50 @@ export function saveLocalSales(sales: Sale[]): Sale[] {
   }));
   window.localStorage.setItem(KEYS.SALES, JSON.stringify(serialized));
   return [...sales].sort(
+    (a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)
+  );
+}
+
+export function loadLocalInventoryHistory(): InventoryHistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(KEYS.INV_HISTORY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as StoredInventoryHistoryEntry[];
+    return parsed
+      .map((entry) => ({
+        ...entry,
+        createdAt: makeLocalTimestamp(entry.createdAtMs || Date.now()),
+      }))
+      .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalInventoryHistory(
+  entries: InventoryHistoryEntry[]
+): InventoryHistoryEntry[] {
+  try {
+    const serialized: StoredInventoryHistoryEntry[] = entries.slice(0, 500).map((e) => ({
+      id: e.id,
+      productId: e.productId,
+      sku: e.sku,
+      productName: e.productName,
+      category: e.category,
+      brand: e.brand,
+      actionType: e.actionType,
+      quantityAdded: Math.trunc(e.quantityAdded),
+      previousStock: Math.trunc(e.previousStock),
+      newStock: Math.trunc(e.newStock),
+      addedByUid: e.addedByUid,
+      addedByName: e.addedByName,
+      createdAtMs: e.createdAt ? e.createdAt.toMillis() : Date.now(),
+    }));
+    window.localStorage.setItem(KEYS.INV_HISTORY, JSON.stringify(serialized));
+  } catch {
+    // ignore storage errors
+  }
+  return [...entries].sort(
     (a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)
   );
 }

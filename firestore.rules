@@ -152,6 +152,31 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidInventoryHistory(data) {
+      return data.keys().hasAll([
+          'productId', 'sku', 'productName', 'category', 'brand',
+          'actionType', 'quantityAdded', 'previousStock', 'newStock',
+          'addedByUid', 'addedByName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'sku', 'productName', 'category', 'brand',
+          'actionType', 'quantityAdded', 'previousStock', 'newStock',
+          'addedByUid', 'addedByName', 'createdAt'
+        ])
+        && data.productId is string && isValidId(data.productId)
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64 && data.sku.matches('^[A-Za-z0-9_\\-./]+$')
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160
+        && data.category is string && isValidCategory(data.category)
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80
+        && data.actionType in ['nuevo_producto', 'reposicion', 'importacion_nuevo', 'importacion_reposicion', 'ajuste_edicion']
+        && data.quantityAdded is int && data.quantityAdded >= 0 && data.quantityAdded <= 1000000
+        && data.previousStock is int && data.previousStock >= 0 && data.previousStock <= 1000000
+        && data.newStock is int && data.newStock >= 0 && data.newStock <= 1000000
+        && data.addedByUid is string && isValidId(data.addedByUid)
+        && data.addedByName is string && data.addedByName.size() >= 1 && data.addedByName.size() <= 100
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
     // ── Collection Rules ──────────────────────────────────────────────────────
     match /products/{productId} {
       allow get: if isValidId(productId);
@@ -204,6 +229,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'passwordHash', 'recoveryPinHash']);
       allow delete: if isValidId(staffId);
+    }
+
+    match /inventoryHistory/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if request.query.limit != null && request.query.limit <= 500;
+      allow create: if isValidId(entryId)
+        && isValidInventoryHistory(incoming());
+      allow update, delete: if false;
     }
   }
 }
