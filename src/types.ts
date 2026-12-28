@@ -50,7 +50,7 @@ export type StaffRole = 'admin' | 'cashier';
 export type StorageBackendMode = 'firebase' | 'local';
 export type ThemeMode = 'light' | 'dark';
 
-export const APP_VERSION = '1.01.4';
+export const APP_VERSION = '1.1.5';
 export const STORE_RIF = 'J-29768741-6';
 export const STORE_LEGAL_NAME = 'INVERSIONES SYRIAN, C.A.';
 export const STORE_PRINT_RIF = 'J-297687416';
@@ -132,11 +132,20 @@ export interface SaleDraft {
   usdPaid?: number;
   bsPaid?: number;
   paymentReference?: string;
+  customerIdNumber?: string;
   customerName?: string;
   customerAddress?: string;
   dueDate?: string;
   userId: string;
   cashierName: string;
+}
+
+export interface Customer {
+  id: string;
+  idNumber: string;
+  name: string;
+  address: string;
+  updatedAt?: TimestampLike | null;
 }
 
 export interface Sale extends SaleDraft {
@@ -184,6 +193,17 @@ export const SKU_REGEX = /^[A-Za-z0-9_\-./]+$/;
 
 export function sanitizeString(value: string, maxLength: number): string {
   return value.trim().slice(0, maxLength);
+}
+
+export function normalizeCedulaKey(value: string): string {
+  return value
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 32);
+}
+
+export function formatCedulaInput(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9\-.\s]/g, '').slice(0, 32);
 }
 
 export function roundMoney(value: number): number {

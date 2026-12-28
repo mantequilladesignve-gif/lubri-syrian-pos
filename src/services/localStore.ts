@@ -1,4 +1,5 @@
 import type {
+  Customer,
   ExchangeRateConfig,
   InventoryHistoryEntry,
   LocalUserAccount,
@@ -17,6 +18,7 @@ const KEYS = {
   PRODUCTS: 'lubri_syrian_products_v1',
   SALES: 'lubri_syrian_sales_v1',
   INV_HISTORY: 'lubri_syrian_inv_history_v1',
+  CUSTOMERS: 'lubri_syrian_customers_v1',
   RATE: 'lubri_syrian_rate_v1',
   USERS: 'lubri_syrian_users_v1',
   SESSION_UID: 'lubri_syrian_session_uid_v1',
@@ -42,6 +44,10 @@ interface StoredUserAccount extends Omit<LocalUserAccount, 'createdAt'> {
 
 interface StoredInventoryHistoryEntry extends Omit<InventoryHistoryEntry, 'createdAt'> {
   createdAtMs: number;
+}
+
+interface StoredCustomer extends Omit<Customer, 'updatedAt'> {
+  updatedAtMs: number;
 }
 
 function createId(prefix: string): string {
@@ -428,6 +434,45 @@ export function saveLocalInventoryHistory(
   return [...entries].sort(
     (a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)
   );
+}
+
+export function loadLocalCustomers(): Customer[] {
+  try {
+    const raw = window.localStorage.getItem(KEYS.CUSTOMERS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as StoredCustomer[];
+    return parsed
+      .map((c) => ({
+        ...c,
+        updatedAt: makeLocalTimestamp(c.updatedAtMs || Date.now()),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalCustomers(customers: Customer[]): Customer[] {
+  try {
+    const serialized: StoredCustomer[] = customers.slice(0, 1000).map((c) => ({
+      id: c.id,
+      idNumber: c.idNumber,
+      name: c.name,
+      address: c.address,
+      updatedAtMs: c.updatedAt ? c.updatedAt.toMillis() : Date.now(),
+    }));
+    window.localStorage.setItem(KEYS.CUSTOMERS, JSON.stringify(serialized));
+  } catch {
+    // ignore storage errors
+  }
+  return [...customers].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
+export function upsertLocalCustomer(customer: Customer): Customer[] {
+  const existing = loadLocalCustomers();
+  const idx = existing.findIndex((c) => c.id === customer.id);
+  const next = idx >= 0 ? existing.map((c, i) => (i === idx ? customer : c)) : [...existing, customer];
+  return saveLocalCustomers(next);
 }
 
 export function loadLocalRateConfig(): ExchangeRateConfig {

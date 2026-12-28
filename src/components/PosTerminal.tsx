@@ -10,8 +10,11 @@ import {
   Search,
   ShoppingCart,
   Trash2,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import type {
+  Customer,
   DocumentType,
   ExchangeRateConfig,
   PaymentMethod,
@@ -25,7 +28,9 @@ import type {
 import {
   DOCUMENT_TYPES,
   formatBs,
+  formatCedulaInput,
   formatUsd,
+  normalizeCedulaKey,
   PAYMENT_METHODS,
   PRODUCT_CATEGORIES,
   roundMoney,
@@ -40,6 +45,7 @@ interface CartEntry {
 interface PosTerminalProps {
   products: Product[];
   loadingProducts: boolean;
+  customers: Customer[];
   rateConfig: ExchangeRateConfig;
   userId: string;
   cashierName: string;
@@ -51,6 +57,7 @@ interface PosTerminalProps {
 export const PosTerminal: React.FC<PosTerminalProps> = ({
   products,
   loadingProducts,
+  customers,
   rateConfig,
   userId,
   cashierName,
@@ -68,8 +75,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const [mixUsdInput, setMixUsdInput] = useState('');
   const [mixBsInput, setMixBsInput] = useState('');
   const [paymentRef, setPaymentRef] = useState('');
+  const [customerIdNumber, setCustomerIdNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [matchedCustomerId, setMatchedCustomerId] = useState<string | null>(null);
+  const [showCustomerSuggestions, setShowCustomerSuggestions] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const [applyTax, setApplyTax] = useState(false);
   const [taxRateInput, setTaxRateInput] = useState('16');
@@ -79,6 +89,75 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const activeRate = rateConfig.currentRate > 0 ? rateConfig.currentRate : 1;
   const isQuote = documentType === 'Presupuesto';
   const isHalfLetterDoc = documentType === 'Nota de Entrega' || documentType === 'Presupuesto';
+
+  const handleCedulaChange = (raw: string) => {
+    const formatted = formatCedulaInput(raw);
+    setCustomerIdNumber(formatted);
+    setShowCustomerSuggestions(true);
+
+    const key = normalizeCedulaKey(formatted);
+    if (!key) {
+      setMatchedCustomerId(null);
+      return;
+    }
+
+    const exact = customers.find((c) => c.id === key);
+    if (exact) {
+      if (matchedCustomerId !== exact.id) {
+        setCustomerName(exact.name);
+        setCustomerAddress(exact.address);
+        setMatchedCustomerId(exact.id);
+      }
+      setShowCustomerSuggestions(false);
+      return;
+    }
+
+    // If digits-only matches a stored customer with >= 6 digits (e.g. typed 12345678 vs V-12345678)
+    const digits = key.replace(/[^0-9]/g, '');
+    if (digits.length >= 6 && key === digits) {
+      const digitMatch = customers.find((c) => c.id.replace(/[^0-9]/g, '') === digits);
+      if (digitMatch && matchedCustomerId !== digitMatch.id) {
+        setCustomerName(digitMatch.name);
+        setCustomerAddress(digitMatch.address);
+        setMatchedCustomerId(digitMatch.id);
+        setShowCustomerSuggestions(false);
+        return;
+      }
+    }
+
+    if (matchedCustomerId) {
+      setMatchedCustomerId(null);
+    }
+  };
+
+  const handleSelectCustomer = (customer: Customer) => {
+    setCustomerIdNumber(customer.idNumber);
+    setCustomerName(customer.name);
+    setCustomerAddress(customer.address);
+    setMatchedCustomerId(customer.id);
+    setShowCustomerSuggestions(false);
+  };
+
+  const handleClearCustomer = () => {
+    setCustomerIdNumber('');
+    setCustomerName('');
+    setCustomerAddress('');
+    setMatchedCustomerId(null);
+    setShowCustomerSuggestions(false);
+  };
+
+  const customerSuggestions = useMemo(() => {
+    if (!showCustomerSuggestions) return [];
+    const key = normalizeCedulaKey(customerIdNumber);
+    if (key.length < 2) return [];
+    return customers
+      .filter((c) => {
+        if (c.id === matchedCustomerId) return false;
+        const cDigits = c.id.replace(/[^0-9]/g, '');
+        return c.id.includes(key) || (key.length >= 2 && cDigits.includes(key));
+      })
+      .slice(0, 5);
+  }, [customers, customerIdNumber, matchedCustomerId, showCustomerSuggestions]);
 
   const baseFilteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -298,8 +377,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       subtotalUsd: roundMoney(entry.product.priceUsd * entry.quantity),
     }));
 
-    const cleanCustomerName = isHalfLetterDoc ? sanitizeString(customerName, 160) : '';
-    const cleanCustomerAddress = isHalfLetterDoc ? sanitizeString(customerAddress, 240) : '';
+    const cleanCustomerIdNumber = sanitizeString(customerIdNumber, 32);
+    const cleanCustomerName = sanitizeString(customerName, 160);
+    const cleanCustomerAddress = sanitizeString(customerAddress, 240);
     const cleanDueDate = isHalfLetterDoc ? sanitizeString(dueDate, 32) : '';
 
     const draft: SaleDraft = {
@@ -331,6 +411,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       ...(paymentRef.trim() && !isQuote
         ? { paymentReference: sanitizeString(paymentRef, 64) }
         : {}),
+      ...(cleanCustomerIdNumber ? { customerIdNumber: cleanCustomerIdNumber } : {}),
       ...(cleanCustomerName ? { customerName: cleanCustomerName } : {}),
       ...(cleanCustomerAddress ? { customerAddress: cleanCustomerAddress } : {}),
       ...(cleanDueDate ? { dueDate: cleanDueDate } : {}),
@@ -345,8 +426,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       setMixUsdInput('');
       setMixBsInput('');
       setPaymentRef('');
+      setCustomerIdNumber('');
       setCustomerName('');
       setCustomerAddress('');
+      setMatchedCustomerId(null);
+      setShowCustomerSuggestions(false);
       setDueDate('');
       setApplyTax(false);
       setTaxRateInput('16');
@@ -623,28 +707,97 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               Modo Presupuesto: genera el documento en hoja tipo Carta (2 copias en una hoja) sin descontar inventario.
             </p>
           )}
-          {isHalfLetterDoc && (
-            <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2.5">
-              <div className="text-[11px] font-bold text-[#1E3A8A] dark:text-[#38BDF8]">
-                Datos del documento (solo llenar si lo solicitan)
+          <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#1E3A8A] dark:text-[#38BDF8]">
+                Datos del cliente (se guarda por Cédula)
+              </span>
+              {(customerIdNumber || customerName || customerAddress) && (
+                <button
+                  type="button"
+                  onClick={handleClearCustomer}
+                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                  title="Limpiar datos del cliente"
+                >
+                  <X className="w-3 h-3" />
+                  Limpiar
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={customerIdNumber}
+                  onChange={(e) => handleCedulaChange(e.target.value)}
+                  onFocus={() => setShowCustomerSuggestions(true)}
+                  onBlur={() => window.setTimeout(() => setShowCustomerSuggestions(false), 160)}
+                  placeholder="Cédula / RIF (Ej. V-12345678)"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+                {matchedCustomerId && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold whitespace-nowrap shrink-0"
+                    title="Cliente encontrado en la base de datos"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    Registrado
+                  </span>
+                )}
               </div>
-              <input
-                type="text"
-                maxLength={160}
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Cliente (opcional)"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
-              />
-              <input
-                type="text"
-                maxLength={240}
-                value={customerAddress}
-                onChange={(e) => setCustomerAddress(e.target.value)}
-                placeholder="Domicilio fiscal (opcional)"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
-              />
-              <div className="grid grid-cols-2 gap-2 items-center">
+
+              {customerSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 mt-1 z-20 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 shadow-lg overflow-hidden">
+                  {customerSuggestions.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectCustomer(c);
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-sky-50 dark:hover:bg-slate-800 border-b last:border-b-0 border-slate-100 dark:border-slate-800 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono font-bold text-[#1E3A8A] dark:text-[#38BDF8]">
+                          {c.idNumber}
+                        </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          {c.name || 'Sin nombre'}
+                        </span>
+                      </div>
+                      {c.address && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {c.address}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <input
+              type="text"
+              maxLength={160}
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="Nombre del cliente"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            />
+            <input
+              type="text"
+              maxLength={240}
+              value={customerAddress}
+              onChange={(e) => setCustomerAddress(e.target.value)}
+              placeholder={isHalfLetterDoc ? 'Dirección / Domicilio fiscal' : 'Dirección'}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            />
+
+            {isHalfLetterDoc && (
+              <div className="grid grid-cols-2 gap-2 items-center pt-1 border-t border-slate-200 dark:border-slate-700">
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
                     Fecha vence (opcional)
@@ -686,8 +839,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   </label>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="p-4 max-h-[260px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">

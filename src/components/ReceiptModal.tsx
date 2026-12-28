@@ -109,6 +109,29 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
       </div>
     </div>
 
+    {(sale.customerIdNumber || sale.customerName || sale.customerAddress) && (
+      <div className="py-1.5 border-b border-dashed border-black text-[8px] space-y-0.5 leading-tight break-words">
+        {sale.customerName && (
+          <div>
+            <span className="font-bold">Cliente:</span>{' '}
+            <span className="uppercase">{sale.customerName}</span>
+          </div>
+        )}
+        {sale.customerIdNumber && (
+          <div>
+            <span className="font-bold">C.I./RIF:</span>{' '}
+            <span className="font-mono font-bold">{sale.customerIdNumber}</span>
+          </div>
+        )}
+        {sale.customerAddress && (
+          <div>
+            <span className="font-bold">Dir.:</span>{' '}
+            <span className="uppercase">{sale.customerAddress}</span>
+          </div>
+        )}
+      </div>
+    )}
+
     <div className="py-1.5 border-b border-dashed border-black">
       <div className="flex justify-between text-[8px] font-bold text-black pb-1 border-b border-dotted border-black/40">
         <span>Cant / Artículo</span>
@@ -247,11 +270,19 @@ const HalfLetterSheetCopy: React.FC<HalfLetterSheetCopyProps> = ({
           </p>
           <p className="text-[9.5px] text-black mt-0.5 leading-snug">{STORE_PRINT_ADDRESS}</p>
 
-          {/* Client & Fiscal Domicile Box */}
+          {/* Client, Cedula/RIF & Fiscal Domicile Box */}
           <div className="mt-2 border border-black rounded-md overflow-hidden text-[10px]">
-            <div className="px-2 py-1 border-b border-black min-h-[22px] flex items-center gap-2">
-              <span className="font-semibold shrink-0">cliente:</span>
-              <span className="uppercase font-medium truncate">{sale.customerName || ''}</span>
+            <div className="grid grid-cols-12 border-b border-black min-h-[22px]">
+              <div className="col-span-8 px-2 py-1 flex items-center gap-1.5 min-w-0">
+                <span className="font-semibold shrink-0">cliente:</span>
+                <span className="uppercase font-medium truncate">{sale.customerName || ''}</span>
+              </div>
+              <div className="col-span-4 px-2 py-1 border-l border-black flex items-center gap-1 min-w-0">
+                <span className="font-semibold shrink-0">C.I.:</span>
+                <span className="font-mono font-semibold uppercase truncate">
+                  {sale.customerIdNumber || ''}
+                </span>
+              </div>
             </div>
             <div className="px-2 py-1 min-h-[22px] flex items-center gap-2">
               <span className="font-semibold shrink-0">domicilio fiscal:</span>

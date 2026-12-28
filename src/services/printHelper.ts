@@ -69,6 +69,15 @@ function centerText(str: string, width: number): string {
   return ' '.repeat(leftPad) + clean;
 }
 
+function wrapLines(label: string, value: string, width: number): string[] {
+  const full = `${label}${value.trim()}`;
+  const out: string[] = [];
+  for (let i = 0; i < full.length; i += width) {
+    out.push(full.slice(i, i + width));
+  }
+  return out;
+}
+
 /**
  * Generates a 28-column thermal receipt text formatted safely for 58mm roll printers (Roccia RC-5801).
  */
@@ -101,10 +110,24 @@ export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] 
     `FECHA: ${saleDate}`,
     `CAJA:  ${sale.cashierName.slice(0, 20)}`,
     `TASA:  ${formatBs(sale.bcvRateUsed)}`,
-    '----------------------------',
-    'ARTICULO / CANT     SUBTOTAL',
-    '----------------------------',
   ];
+
+  if (sale.customerName || sale.customerIdNumber || sale.customerAddress) {
+    lines.push('----------------------------');
+    if (sale.customerName) {
+      lines.push(...wrapLines('CLI: ', sale.customerName.toUpperCase(), WIDTH));
+    }
+    if (sale.customerIdNumber) {
+      lines.push(...wrapLines('C.I: ', sale.customerIdNumber, WIDTH));
+    }
+    if (sale.customerAddress) {
+      lines.push(...wrapLines('DIR: ', sale.customerAddress.toUpperCase(), WIDTH));
+    }
+  }
+
+  lines.push('----------------------------');
+  lines.push('ARTICULO / CANT     SUBTOTAL');
+  lines.push('----------------------------');
 
   for (const item of sale.items) {
     lines.push(`${item.quantity}x ${item.productName.slice(0, WIDTH - 4)}`);

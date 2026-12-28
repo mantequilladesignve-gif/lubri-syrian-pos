@@ -71,7 +71,7 @@ service cloud.firestore {
           'totalUsd', 'bcvRateUsed', 'rateSource',
           'totalBs', 'paymentMethod', 'cashReceived', 'changeAmount',
           'usdPaid', 'bsPaid', 'paymentReference',
-          'customerName', 'customerAddress', 'dueDate',
+          'customerIdNumber', 'customerName', 'customerAddress', 'dueDate',
           'status', 'createdAt', 'userId', 'cashierName',
           'voidedAt', 'voidedBy', 'voidReason'
         ])
@@ -102,6 +102,7 @@ service cloud.firestore {
         && (!('usdPaid' in data) || (data.usdPaid is number && data.usdPaid >= 0))
         && (!('bsPaid' in data) || (data.bsPaid is number && data.bsPaid >= 0))
         && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 64))
+        && (!('customerIdNumber' in data) || (data.customerIdNumber is string && data.customerIdNumber.size() <= 32))
         && (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 160))
         && (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 240))
         && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
@@ -177,6 +178,15 @@ service cloud.firestore {
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['idNumber', 'name', 'address', 'updatedAt'])
+        && data.keys().hasOnly(['idNumber', 'name', 'address', 'updatedAt'])
+        && data.idNumber is string && data.idNumber.size() >= 1 && data.idNumber.size() <= 32
+        && data.name is string && data.name.size() <= 160
+        && data.address is string && data.address.size() <= 240
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
     // ── Collection Rules ──────────────────────────────────────────────────────
     match /products/{productId} {
       allow get: if isValidId(productId);
@@ -237,6 +247,14 @@ service cloud.firestore {
       allow create: if isValidId(entryId)
         && isValidInventoryHistory(incoming());
       allow update, delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId);
+      allow list: if request.query.limit != null && request.query.limit <= 500;
+      allow create, update: if isValidId(customerId)
+        && isValidCustomer(incoming());
+      allow delete: if false;
     }
   }
 }

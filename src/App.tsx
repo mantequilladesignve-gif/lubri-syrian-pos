@@ -32,10 +32,12 @@ import {
   getSavedLocalSessionUid,
   getSavedLocalSessionUser,
   getSavedTheme,
+  loadLocalCustomers,
   loadLocalInventoryHistory,
   loadLocalProducts,
   loadLocalRateConfig,
   loadLocalSales,
+  saveLocalCustomers,
   saveLocalInventoryHistory,
   saveLocalProducts,
   saveLocalRateConfig,
@@ -43,9 +45,11 @@ import {
   setSavedLocalMode,
   setSavedLocalSessionUid,
   setSavedTheme,
+  upsertLocalCustomer,
   upsertLocalUserCache,
 } from './services/localStore';
 import type {
+  Customer,
   ExchangeRateConfig,
   InventoryHistoryEntry,
   InventoryHistoryType,
@@ -59,7 +63,12 @@ import type {
   StaffMember,
   ThemeMode,
 } from './types';
-import { APP_VERSION, makeLocalTimestamp, sanitizeString } from './types';
+import {
+  APP_VERSION,
+  makeLocalTimestamp,
+  normalizeCedulaKey,
+  sanitizeString,
+} from './types';
 
 function logAndThrowDbError(
   error: unknown,
@@ -106,6 +115,8 @@ function MainApp() {
     loadLocalInventoryHistory()
   );
   const [loadingHistory, setLoadingHistory] = useState(true);
+
+  const [customers, setCustomers] = useState<Customer[]>(() => loadLocalCustomers());
 
   const [rateConfig, setRateConfig] = useState<ExchangeRateConfig>(() =>
     loadLocalRateConfig()
@@ -328,6 +339,40 @@ function MainApp() {
           setInventoryHistory(cached);
         }
         setLoadingHistory(false);
+      }
+    );
+    return unsubscribe;
+  }, [activeStaff?.uid, syncNonce]);
+
+  // 4c. Real-time Customers Listener keyed by normalized Cedula / RIF
+  useEffect(() => {
+    if (!activeStaff) return;
+    const customersQuery = query(
+      collection(db, 'customers'),
+      orderBy('name', 'asc'),
+      limit(500)
+    );
+    const unsubscribe = onSnapshot(
+      customersQuery,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<Customer, 'id'>),
+        }));
+        if (list.length > 0) {
+          setCustomers(list);
+          saveLocalCustomers(list);
+        } else {
+          const cached = loadLocalCustomers();
+          setCustomers(cached.length > 0 ? cached : []);
+        }
+      },
+      (err) => {
+        console.error('Customers listener error:', err.message);
+        const cached = loadLocalCustomers();
+        if (cached.length > 0) {
+          setCustomers(cached);
+        }
       }
     );
     return unsubscribe;
@@ -697,6 +742,33 @@ function MainApp() {
         });
       }
 
+      const cedulaRaw = draft.customerIdNumber ? sanitizeString(draft.customerIdNumber, 32) : '';
+      const cedulaKey = normalizeCedulaKey(cedulaRaw);
+      if (cedulaKey) {
+        const customerNameClean = sanitizeString(draft.customerName || '', 160);
+        const customerAddressClean = sanitizeString(draft.customerAddress || '', 240);
+        const existingCustomer = customers.find((c) => c.id === cedulaKey);
+        const finalName = customerNameClean || existingCustomer?.name || '';
+        const finalAddress = customerAddressClean || existingCustomer?.address || '';
+        const localRecord: Customer = {
+          id: cedulaKey,
+          idNumber: cedulaRaw,
+          name: finalName,
+          address: finalAddress,
+          updatedAt: makeLocalTimestamp(),
+        };
+        const updatedLocalList = upsertLocalCustomer(localRecord);
+        setCustomers(updatedLocalList);
+        void setDoc(doc(db, 'customers', cedulaKey), {
+          idNumber: cedulaRaw,
+          name: finalName,
+          address: finalAddress,
+          updatedAt: serverTimestamp(),
+        }).catch((err) => {
+          console.warn('Customer save warning:', err instanceof Error ? err.message : err);
+        });
+      }
+
       return {
         ...draft,
         id: saleRef.id,
@@ -869,6 +941,7 @@ function MainApp() {
           <PosTerminal
             products={products}
             loadingProducts={loadingProducts}
+            customers={customers}
             rateConfig={rateConfig}
             userId={activeUserId}
             cashierName={cashierDisplayName}

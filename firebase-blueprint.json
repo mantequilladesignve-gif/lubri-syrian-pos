@@ -148,10 +148,15 @@
           "maxLength": 64,
           "description": "Optional Pago Móvil or POS reference"
         },
+        "customerIdNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional client Cedula or RIF for Factura, Nota de Entrega, or Presupuesto"
+        },
         "customerName": {
           "type": "string",
           "maxLength": 160,
-          "description": "Optional client name for Nota de Entrega or Presupuesto"
+          "description": "Optional client name for Factura, Nota de Entrega, or Presupuesto"
         },
         "customerAddress": {
           "type": "string",
@@ -474,6 +479,35 @@
         "addedByName",
         "createdAt"
       ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Registered customer indexed by normalized Cedula / RIF for quick lookup at checkout.",
+      "type": "object",
+      "properties": {
+        "idNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Customer Cedula or RIF"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Customer full name or business name"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Customer address or fiscal domicile"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last customer update"
+        }
+      },
+      "required": ["idNumber", "name", "address", "updatedAt"]
     }
   },
   "firestore": {
@@ -500,6 +534,10 @@
     "/inventoryHistory/{entryId}": {
       "schema": { "$ref": "#/entities/InventoryHistoryEntry" },
       "description": "Immutable history of added products and restocked inventory quantities."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory keyed by normalized Cedula / RIF."
     }
   }
 }
