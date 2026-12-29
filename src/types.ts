@@ -35,6 +35,7 @@ export const PAYMENT_METHODS = [
   'Punto de Venta',
   'Efectivo Bs.',
   'Efectivo USD',
+  'Binance / Zelle',
   'Mixto',
 ] as const;
 

@@ -62,167 +62,176 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
   saleDateShort,
   copyLabel,
   extraClassName = '',
-}) => (
-  <div className={`thermal-ticket-copy px-3 py-3 bg-white text-black font-sans ${extraClassName}`}>
-    <div className="flex flex-col items-center text-center pb-2 border-b-[1.5px] border-dashed border-black">
-      <div className="flex items-center justify-center gap-1.5">
-        <LubriSyrianMark className="w-7 h-7 shrink-0 print:hidden" />
-        <LubriSyrianMark className="w-7 h-7 shrink-0 hidden print:block" monochrome />
-        <span className="text-[14px] font-black tracking-tight text-black leading-none">
-          LUBRI SYRIAN
-        </span>
-      </div>
-      <div className="text-[10px] font-extrabold text-black mt-1">
-        RIF: J-29768741-6
-      </div>
-      <div className="text-[9.5px] font-bold text-black leading-tight">
-        Moto Partes y Lubricantes
-      </div>
-      <div className="mt-1 text-[10px] font-black tracking-tight text-black uppercase">
-        {docTitle}
-      </div>
-      <div className="text-[9px] font-extrabold text-black uppercase">
-        [{copyLabel}]
-      </div>
-      {sale.status === 'voided' && (
-        <div className="mt-1 px-2 py-0.5 border border-black text-black font-black text-[9px] uppercase">
-          ANULADO
-        </div>
-      )}
-    </div>
+}) => {
+  const isBsPayment =
+    sale.paymentMethod === 'Efectivo Bs.' ||
+    sale.paymentMethod === 'Pago Móvil' ||
+    sale.paymentMethod === 'Punto de Venta';
 
-    <div className="py-1.5 border-b-[1.5px] border-dashed border-black text-[10px] space-y-0.5 leading-snug">
-      <div className="flex justify-between gap-1">
-        <span className="font-extrabold shrink-0">Doc:</span>
-        <span className="font-bold text-right break-all tabular-nums">{sale.receiptNumber}</span>
-      </div>
-      <div className="flex justify-between gap-1">
-        <span className="font-extrabold shrink-0">Fecha:</span>
-        <span className="font-bold text-right tabular-nums text-[9.5px]">{saleDateShort}</span>
-      </div>
-      <div className="flex justify-between gap-1">
-        <span className="font-extrabold shrink-0">Caja:</span>
-        <span className="font-bold text-right break-words min-w-0">{sale.cashierName}</span>
-      </div>
-    </div>
-
-    {(sale.customerIdNumber || sale.customerName || sale.customerAddress) && (
-      <div className="py-1.5 border-b-[1.5px] border-dashed border-black text-[9.5px] space-y-0.5 leading-snug break-words">
-        {sale.customerName && (
-          <div>
-            <span className="font-extrabold">Cliente:</span>{' '}
-            <span className="uppercase font-bold">{sale.customerName}</span>
-          </div>
-        )}
-        {sale.customerIdNumber && (
-          <div>
-            <span className="font-extrabold">C.I./RIF:</span>{' '}
-            <span className="font-extrabold tabular-nums">{sale.customerIdNumber}</span>
-          </div>
-        )}
-        {sale.customerAddress && (
-          <div>
-            <span className="font-extrabold">Dir.:</span>{' '}
-            <span className="uppercase font-bold">{sale.customerAddress}</span>
-          </div>
-        )}
-      </div>
-    )}
-
-    <div className="py-1.5 border-b-[1.5px] border-dashed border-black">
-      <div className="flex justify-between text-[9.5px] font-extrabold text-black pb-1 border-b border-dotted border-black">
-        <span>Cant / Artículo</span>
-        <span>Subtotal</span>
-      </div>
-      <div className="space-y-1.5 pt-1.5">
-        {sale.items.map((item, idx) => (
-          <div
-            key={`${copyLabel}-${item.productId}-${idx}`}
-            className="text-[10px] leading-snug"
-          >
-            <div className="font-extrabold text-black break-words">
-              {item.quantity}x {item.productName}
-            </div>
-            <div className="flex justify-between gap-1 text-[9.5px] font-bold text-black pl-2 tabular-nums">
-              <span>{formatUsd(item.unitPriceUsd)} c/u</span>
-              <span className="font-extrabold">{formatUsd(item.subtotalUsd)}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-
-    <div className="py-2 border-b-[1.5px] border-dashed border-black space-y-1">
-      <div className="flex justify-between items-baseline gap-1">
-        <span className="text-[10.5px] font-black text-black">TOTAL USD:</span>
-        <span className="text-[12px] font-black text-black tabular-nums">
-          {formatUsd(sale.totalUsd)}
-        </span>
-      </div>
-      <div className="flex justify-between items-baseline gap-1">
-        <span className="text-[10.5px] font-black text-black">TOTAL BS.:</span>
-        <span className="text-[11.5px] font-black text-black tabular-nums">
-          {formatBs(sale.totalBs)}
-        </span>
-      </div>
-    </div>
-
-    <div className="pt-1.5 text-[10px] space-y-0.5 leading-snug">
-      <div className="flex justify-between gap-1">
-        <span className="font-extrabold shrink-0">Pago:</span>
-        <span className="font-extrabold text-right">{sale.paymentMethod}</span>
-      </div>
-
-      {sale.paymentMethod === 'Mixto' && (
-        <>
-          <div className="flex justify-between gap-1 font-bold">
-            <span>Abono USD:</span>
-            <span className="tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
-          </div>
-          <div className="flex justify-between gap-1 font-bold">
-            <span>Abono Bs.:</span>
-            <span className="tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
-          </div>
-        </>
-      )}
-
-      {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
-        <div className="flex justify-between gap-1 font-bold">
-          <span>Recibido:</span>
-          <span className="tabular-nums">
-            {sale.paymentMethod === 'Efectivo Bs.'
-              ? formatBs(sale.cashReceived)
-              : formatUsd(sale.cashReceived)}
+  return (
+    <div className={`thermal-ticket-copy px-2.5 py-2.5 bg-white text-black font-sans ${extraClassName}`}>
+      <div className="flex flex-col items-center text-center pb-1.5 border-b border-dashed border-black">
+        <div className="flex items-center justify-center gap-1.5">
+          <LubriSyrianMark className="w-6 h-6 shrink-0 print:hidden" />
+          <LubriSyrianMark className="w-6 h-6 shrink-0 hidden print:block" monochrome />
+          <span className="text-xs font-black tracking-tight text-black leading-none">
+            LUBRI SYRIAN
           </span>
         </div>
-      )}
+        <div className="font-mono text-[8.5px] font-bold text-black mt-0.5">
+          RIF: J-29768741-6
+        </div>
+        <div className="text-[8px] text-black leading-tight">
+          Moto Partes y Lubricantes
+        </div>
+        <div className="mt-1 font-mono text-[8.5px] font-extrabold tracking-tight text-black uppercase">
+          {docTitle}
+        </div>
+        <div className="font-mono text-[7.5px] font-bold text-black uppercase">
+          [{copyLabel}]
+        </div>
+        {sale.status === 'voided' && (
+          <div className="mt-1 px-1.5 py-0.5 border border-black text-black font-bold text-[7.5px] uppercase">
+            ANULADO
+          </div>
+        )}
+      </div>
 
-      {sale.changeAmount > 0 && (
-        <div className="flex justify-between gap-1 font-extrabold text-black">
-          <span>Vuelto:</span>
-          <span className="tabular-nums">
-            {sale.paymentMethod === 'Efectivo Bs.'
-              ? formatBs(sale.changeAmount)
-              : formatUsd(sale.changeAmount)}
+      <div className="py-1.5 border-b border-dashed border-black text-[8.5px] space-y-0.5 leading-tight">
+        <div className="flex justify-between gap-1">
+          <span className="font-semibold shrink-0">Doc:</span>
+          <span className="font-mono font-bold text-right break-all tabular-nums">
+            {sale.receiptNumber}
           </span>
         </div>
-      )}
+        <div className="flex justify-between gap-1">
+          <span className="font-semibold shrink-0">Fecha:</span>
+          <span className="font-mono font-bold text-right tabular-nums">{saleDateShort}</span>
+        </div>
+        <div className="flex justify-between gap-1">
+          <span className="font-semibold shrink-0">Caja:</span>
+          <span className="font-mono font-bold text-right break-words min-w-0">
+            {sale.cashierName}
+          </span>
+        </div>
+      </div>
 
-      {sale.paymentReference && (
-        <div className="flex justify-between gap-1 font-bold">
-          <span>Ref.:</span>
-          <span className="tabular-nums text-right break-all">{sale.paymentReference}</span>
+      {(sale.customerIdNumber || sale.customerName || sale.customerAddress) && (
+        <div className="py-1.5 border-b border-dashed border-black text-[8px] space-y-0.5 leading-tight break-words">
+          {sale.customerName && (
+            <div>
+              <span className="font-semibold">Cliente:</span>{' '}
+              <span className="uppercase font-bold">{sale.customerName}</span>
+            </div>
+          )}
+          {sale.customerIdNumber && (
+            <div>
+              <span className="font-semibold">C.I./RIF:</span>{' '}
+              <span className="font-mono font-bold tabular-nums">{sale.customerIdNumber}</span>
+            </div>
+          )}
+          {sale.customerAddress && (
+            <div>
+              <span className="font-semibold">Dir.:</span>{' '}
+              <span className="uppercase font-bold">{sale.customerAddress}</span>
+            </div>
+          )}
         </div>
       )}
-    </div>
 
-    <p className="mt-2.5 text-center text-[9.5px] font-extrabold text-black leading-tight">
-      ¡Gracias por su preferencia!
-      <br />
-      LUBRI SYRIAN
-    </p>
-  </div>
-);
+      <div className="py-1.5 border-b border-dashed border-black">
+        <div className="flex justify-between text-[8px] font-bold text-black pb-1 border-b border-dotted border-black/40">
+          <span>Cant / Artículo</span>
+          <span>Subtotal</span>
+        </div>
+        <div className="space-y-1 pt-1">
+          {sale.items.map((item, idx) => (
+            <div
+              key={`${copyLabel}-${item.productId}-${idx}`}
+              className="text-[8.5px] leading-tight"
+            >
+              <div className="font-bold text-black break-words">
+                {item.quantity}x {item.productName}
+              </div>
+              <div className="flex justify-between gap-1 font-mono text-[8px] text-black pl-2 tabular-nums">
+                <span>{formatUsd(item.unitPriceUsd)} c/u</span>
+                <span className="font-bold">{formatUsd(item.subtotalUsd)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="py-1.5 border-b border-dashed border-black space-y-0.5 text-[9px]">
+        <div className="flex justify-between items-baseline gap-1 font-extrabold">
+          <span>TOTAL USD:</span>
+          <span className="font-mono text-[10px] font-extrabold tabular-nums">
+            {formatUsd(sale.totalUsd)}
+          </span>
+        </div>
+        <div className="flex justify-between items-baseline gap-1 font-extrabold">
+          <span>TOTAL BS.:</span>
+          <span className="font-mono text-[9.5px] font-extrabold tabular-nums">
+            {formatBs(sale.totalBs)}
+          </span>
+        </div>
+      </div>
+
+      <div className="pt-1.5 text-[8.5px] space-y-0.5 leading-tight">
+        <div className="flex justify-between gap-1">
+          <span className="font-semibold shrink-0">Pago:</span>
+          <span className="font-bold text-right">{sale.paymentMethod}</span>
+        </div>
+
+        {sale.paymentMethod === 'Mixto' && (
+          <>
+            <div className="flex justify-between gap-1">
+              <span>Abono USD:</span>
+              <span className="font-mono tabular-nums">{formatUsd(sale.usdPaid || 0)}</span>
+            </div>
+            <div className="flex justify-between gap-1">
+              <span>Abono Bs.:</span>
+              <span className="font-mono tabular-nums">{formatBs(sale.bsPaid || 0)}</span>
+            </div>
+          </>
+        )}
+
+        {sale.cashReceived > 0 && sale.paymentMethod !== 'Mixto' && (
+          <div className="flex justify-between gap-1">
+            <span>Recibido:</span>
+            <span className="font-mono tabular-nums">
+              {isBsPayment ? formatBs(sale.cashReceived) : formatUsd(sale.cashReceived)}
+            </span>
+          </div>
+        )}
+
+        {sale.changeAmount > 0 && (
+          <div className="flex justify-between gap-1 font-bold text-black">
+            <span>Vuelto:</span>
+            <span className="font-mono tabular-nums">
+              {isBsPayment ? formatBs(sale.changeAmount) : formatUsd(sale.changeAmount)}
+            </span>
+          </div>
+        )}
+
+        {sale.paymentReference && (
+          <div className="flex justify-between gap-1">
+            <span>Ref.:</span>
+            <span className="font-mono tabular-nums text-right break-all">
+              {sale.paymentReference}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <p className="mt-2 text-center text-[8px] font-bold text-black leading-tight">
+        ¡Gracias por su preferencia!
+        <br />
+        LUBRI SYRIAN
+      </p>
+    </div>
+  );
+};
 
 interface HalfLetterSheetCopyProps {
   sale: Sale;
@@ -528,7 +537,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
           <div className="bg-slate-100 dark:bg-slate-950 py-4 px-3 flex flex-col items-center">
             <div
               id="printable-receipt"
-              className="w-full max-w-[270px] bg-white border border-slate-200 shadow-sm overflow-hidden"
+              className="w-full max-w-[230px] bg-white border border-slate-200 shadow-sm overflow-hidden"
             >
               <ThermalTicketCopy
                 sale={sale}

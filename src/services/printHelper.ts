@@ -13,13 +13,12 @@ function setDynamicPageRule(cssRule: string): void {
 }
 
 /**
- * Exact 1:1 printable-head width (48mm) for POS-58 / Roccia RC-5801 (58mm roll, 2 copies inside #printable-receipt).
- * Using 48mm avoids browser shrink-to-fit scaling (48/58 = 0.83x) that makes text faint and leaves a blank right strip.
+ * Exact 58mm thermal roll print for Roccia RC-5801 (2 copies inside #printable-receipt).
  */
 export function printThermalReceipt58mm(): void {
   document.body.classList.remove('print-report-mode');
   document.body.classList.remove('print-two-up-letter-mode');
-  setDynamicPageRule('@media print { @page { size: 48mm auto; margin: 0mm; } }');
+  setDynamicPageRule('@media print { @page { size: 58mm auto; margin: 0mm; } }');
   window.print();
 }
 
@@ -155,17 +154,19 @@ export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] 
       lines.push(`  USD: ${formatUsd(sale.usdPaid || 0)}`);
       lines.push(`  BS.: ${formatBs(sale.bsPaid || 0)}`);
     } else if (sale.cashReceived > 0) {
-      const rec =
-        sale.paymentMethod === 'Efectivo Bs.'
-          ? formatBs(sale.cashReceived)
-          : formatUsd(sale.cashReceived);
+      const isBsPayment =
+        sale.paymentMethod === 'Efectivo Bs.' ||
+        sale.paymentMethod === 'Pago Móvil' ||
+        sale.paymentMethod === 'Punto de Venta';
+      const rec = isBsPayment ? formatBs(sale.cashReceived) : formatUsd(sale.cashReceived);
       lines.push(`RECIBIDO: ${rec}`);
     }
     if (sale.changeAmount > 0) {
-      const chg =
-        sale.paymentMethod === 'Efectivo Bs.'
-          ? formatBs(sale.changeAmount)
-          : formatUsd(sale.changeAmount);
+      const isBsPayment =
+        sale.paymentMethod === 'Efectivo Bs.' ||
+        sale.paymentMethod === 'Pago Móvil' ||
+        sale.paymentMethod === 'Punto de Venta';
+      const chg = isBsPayment ? formatBs(sale.changeAmount) : formatUsd(sale.changeAmount);
       lines.push(`VUELTO:   ${chg}`);
     }
     if (sale.paymentReference) {

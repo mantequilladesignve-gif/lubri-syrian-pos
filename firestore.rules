@@ -96,7 +96,7 @@ service cloud.firestore {
         && data.bcvRateUsed is number && data.bcvRateUsed > 0 && data.bcvRateUsed <= 100000000
         && data.rateSource in ['auto_bcv', 'manual']
         && data.totalBs is number && data.totalBs >= 0 && data.totalBs <= 1000000000000
-        && data.paymentMethod in ['Pago Móvil', 'Punto de Venta', 'Efectivo Bs.', 'Efectivo USD', 'Mixto']
+        && data.paymentMethod in ['Pago Móvil', 'Punto de Venta', 'Efectivo Bs.', 'Efectivo USD', 'Binance / Zelle', 'Mixto']
         && data.cashReceived is number && data.cashReceived >= 0 && data.cashReceived <= 1000000000000
         && data.changeAmount is number && data.changeAmount >= 0 && data.changeAmount <= 1000000000000
         && (!('usdPaid' in data) || (data.usdPaid is number && data.usdPaid >= 0))

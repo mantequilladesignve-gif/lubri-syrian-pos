@@ -52,7 +52,7 @@
     overflow: visible !important;
   }
 
-  /* Thermal Ticket: Roccia RC-5801 / POS-58 (58mm roll -> 48mm full printable head, centered, 2 copies) */
+  /* Thermal Ticket: Roccia RC-5801 (58mm roll -> 44mm safe print-head width, 2 copies) */
   body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt,
   body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt * {
     visibility: visible !important;
@@ -61,17 +61,15 @@
   body:not(.print-report-mode):not(.print-two-up-letter-mode) #printable-receipt {
     position: absolute !important;
     left: 0 !important;
-    right: 0 !important;
     top: 0 !important;
-    width: 100% !important;
-    max-width: 48mm !important;
-    margin: 0 auto !important;
+    width: 44mm !important;
+    max-width: 44mm !important;
+    margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    font-family: Arial, Helvetica, sans-serif !important;
-    font-weight: 600 !important;
-    line-height: 1.25 !important;
+    font-size: 8.5px !important;
+    line-height: 1.2 !important;
     box-shadow: none !important;
     border: none !important;
     box-sizing: border-box !important;
@@ -84,10 +82,10 @@
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-ticket-copy {
-    width: 100% !important;
-    max-width: 48mm !important;
-    padding: 2mm 1.5mm !important;
-    margin: 0 auto !important;
+    width: 44mm !important;
+    max-width: 44mm !important;
+    padding: 1.5mm 1mm !important;
+    margin: 0 !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
     overflow-wrap: anywhere !important;
@@ -100,16 +98,15 @@
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-cut-divider {
-    width: 100% !important;
-    max-width: 48mm !important;
-    padding: 2.5mm 1mm !important;
+    width: 44mm !important;
+    max-width: 44mm !important;
+    padding: 2.5mm 0.5mm !important;
     text-align: center !important;
-    font-size: 9px !important;
-    font-weight: 800 !important;
-    font-family: Arial, Helvetica, sans-serif !important;
-    border-top: 1.5px dashed #000000 !important;
-    border-bottom: 1.5px dashed #000000 !important;
-    margin: 2.5mm auto !important;
+    font-size: 7.5px !important;
+    font-family: var(--font-mono) !important;
+    border-top: 1px dashed #000000 !important;
+    border-bottom: 1px dashed #000000 !important;
+    margin: 2mm 0 !important;
     box-sizing: border-box !important;
     break-inside: avoid !important;
     color: #000000 !important;

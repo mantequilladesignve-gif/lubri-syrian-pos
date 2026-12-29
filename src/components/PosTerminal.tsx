@@ -255,6 +255,18 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       };
     }
 
+    if (paymentMethod === 'Binance / Zelle') {
+      return {
+        cashReceived: totalUsd,
+        changeAmount: 0,
+        usdPaid: totalUsd,
+        bsPaid: 0,
+        shortfallUsd: 0,
+        shortfallBs: 0,
+        valid: cart.length > 0,
+      };
+    }
+
     if (paymentMethod === 'Efectivo USD') {
       const received = Number(cashInput.replace(',', '.')) || 0;
       const change = received > totalUsd ? roundMoney(received - totalUsd) : 0;
@@ -1066,7 +1078,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 </div>
               )}
 
-              {(paymentMethod === 'Pago Móvil' || paymentMethod === 'Punto de Venta') && (
+              {(paymentMethod === 'Pago Móvil' ||
+                paymentMethod === 'Punto de Venta' ||
+                paymentMethod === 'Binance / Zelle') && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Nro. Referencia (opcional)
@@ -1076,7 +1090,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     maxLength={64}
                     value={paymentRef}
                     onChange={(e) => setPaymentRef(e.target.value)}
-                    placeholder="Últimos dígitos de operación"
+                    placeholder={
+                      paymentMethod === 'Binance / Zelle'
+                        ? 'ID de transacción, correo o últimos dígitos'
+                        : 'Últimos dígitos de operación'
+                    }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
                 </div>

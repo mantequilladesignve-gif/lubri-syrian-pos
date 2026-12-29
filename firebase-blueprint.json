@@ -123,6 +123,7 @@
             "Punto de Venta",
             "Efectivo Bs.",
             "Efectivo USD",
+            "Binance / Zelle",
             "Mixto"
           ],
           "description": "Primary payment method"
