@@ -73,6 +73,8 @@
     box-shadow: none !important;
     border: none !important;
     box-sizing: border-box !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-copy-only-print {
@@ -90,6 +92,9 @@
     word-break: break-word !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   body:not(.print-report-mode):not(.print-two-up-letter-mode) .thermal-cut-divider {

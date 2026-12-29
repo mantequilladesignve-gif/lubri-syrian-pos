@@ -66,19 +66,22 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
   <div className={`thermal-ticket-copy px-3 py-3 bg-white text-black font-sans ${extraClassName}`}>
     <div className="flex flex-col items-center text-center pb-1.5 border-b border-dashed border-black">
       <div className="flex items-center justify-center gap-1.5">
-        <LubriSyrianMark className="w-6 h-6 shrink-0" />
-        <span className="text-xs font-black tracking-tight text-black">LUBRI SYRIAN</span>
+        <LubriSyrianMark className="w-6 h-6 shrink-0 print:hidden" />
+        <LubriSyrianMark className="w-6 h-6 shrink-0 hidden print:block" monochrome />
+        <span className="text-[12px] font-black tracking-tight text-black leading-none">
+          LUBRI SYRIAN
+        </span>
       </div>
-      <div className="font-mono text-[8.5px] font-bold text-black mt-0.5">
+      <div className="font-mono text-[8.5px] font-extrabold text-black mt-0.5">
         RIF: J-29768741-6
       </div>
-      <div className="text-[8px] text-black leading-tight">
+      <div className="text-[8px] font-semibold text-black leading-tight">
         Moto Partes y Lubricantes
       </div>
-      <div className="mt-1 font-mono text-[8.5px] font-extrabold tracking-tight text-black uppercase">
+      <div className="mt-1 font-mono text-[8.5px] font-black tracking-tight text-black uppercase">
         {docTitle}
       </div>
-      <div className="font-mono text-[7.5px] font-bold text-black uppercase">
+      <div className="font-mono text-[7.5px] font-extrabold text-black uppercase">
         [{copyLabel}]
       </div>
       {sale.status === 'voided' && (
@@ -90,19 +93,19 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
 
     <div className="py-1.5 border-b border-dashed border-black text-[8.5px] space-y-0.5 leading-tight">
       <div className="flex justify-between gap-1">
-        <span className="font-semibold shrink-0">Doc:</span>
-        <span className="font-mono font-bold text-right">{sale.receiptNumber}</span>
+        <span className="font-bold shrink-0">Doc:</span>
+        <span className="font-mono font-bold text-right break-all">{sale.receiptNumber}</span>
       </div>
       <div className="flex justify-between gap-1">
-        <span className="font-semibold shrink-0">Fecha:</span>
+        <span className="font-bold shrink-0">Fecha:</span>
         <span className="font-mono text-right">{saleDateShort}</span>
       </div>
       <div className="flex justify-between gap-1">
-        <span className="font-semibold shrink-0">Caja:</span>
-        <span className="font-medium text-right truncate">{sale.cashierName}</span>
+        <span className="font-bold shrink-0">Caja:</span>
+        <span className="font-medium text-right break-words min-w-0">{sale.cashierName}</span>
       </div>
       <div className="flex justify-between gap-1">
-        <span className="font-semibold shrink-0">TASA DIA:</span>
+        <span className="font-bold shrink-0">TASA DIA:</span>
         <span className="font-mono font-bold text-right">
           {formatBs(sale.bcvRateUsed)}
         </span>
@@ -114,7 +117,7 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
         {sale.customerName && (
           <div>
             <span className="font-bold">Cliente:</span>{' '}
-            <span className="uppercase">{sale.customerName}</span>
+            <span className="uppercase font-medium">{sale.customerName}</span>
           </div>
         )}
         {sale.customerIdNumber && (
@@ -126,7 +129,7 @@ const ThermalTicketCopy: React.FC<ThermalTicketCopyProps> = ({
         {sale.customerAddress && (
           <div>
             <span className="font-bold">Dir.:</span>{' '}
-            <span className="uppercase">{sale.customerAddress}</span>
+            <span className="uppercase font-medium">{sale.customerAddress}</span>
           </div>
         )}
       </div>
