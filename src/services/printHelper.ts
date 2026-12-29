@@ -13,12 +13,13 @@ function setDynamicPageRule(cssRule: string): void {
 }
 
 /**
- * Exact 58mm thermal roll print for Roccia RC-5801 (2 copies inside #printable-receipt).
+ * Exact 1:1 printable-head width (48mm) for POS-58 / Roccia RC-5801 (58mm roll, 2 copies inside #printable-receipt).
+ * Using 48mm avoids browser shrink-to-fit scaling (48/58 = 0.83x) that makes text faint and leaves a blank right strip.
  */
 export function printThermalReceipt58mm(): void {
   document.body.classList.remove('print-report-mode');
   document.body.classList.remove('print-two-up-letter-mode');
-  setDynamicPageRule('@media print { @page { size: 58mm auto; margin: 0mm; } }');
+  setDynamicPageRule('@media print { @page { size: 48mm auto; margin: 0mm; } }');
   window.print();
 }
 
@@ -109,7 +110,6 @@ export function buildReceipt58mmLines(sale: Sale, copyLabel?: string): string[] 
     `NRO:   ${sale.receiptNumber}`,
     `FECHA: ${saleDate}`,
     `CAJA:  ${sale.cashierName.slice(0, 20)}`,
-    `TASA:  ${formatBs(sale.bcvRateUsed)}`,
   ];
 
   if (sale.customerName || sale.customerIdNumber || sale.customerAddress) {
